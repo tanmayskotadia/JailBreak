@@ -1,0 +1,20 @@
+[
+  {
+    "document_id": "cs101-syllabus",
+    "revision": 2,
+    "course": "CS101",
+    "visibility": "public",
+    "approved": true,
+    "source_label": "CS101 syllabus",
+    "content": "# CS101 Introduction to Programming\n\nNorthbridge Practice College · Department of Computing\n\n## Course overview\n\nLearn to write, trace and test small Python programs. No previous programming experience is required. Throughout the course, you will build a checkout system for the campus library.\n\n## Unit 1 · Variables and expressions\n\nRead a book title and a loan period from the keyboard. Convert text to numbers, calculate a due date from a starting day and print a checkout receipt.\n\n## Unit 2 · Conditionals and loops\n\nUse conditionals and loops to process renewals. Decide whether a book can be renewed with `if`, `elif` and `else`. Process several loans using `for` and `while` loops. Trace the value of a counter after each iteration and check what happens when there are no loans.\n\n## Unit 3 · Functions and parameters\n\nUse functions and parameters to separate the fee calculation from the checkout steps. Write a function that takes the number of overdue days and the daily fee and returns the total fee. Test it with a book returned on time and a book returned three days late.\n\n## Unit 4 · Lists and dictionaries\n\nStore borrowed titles in a list and look up loan periods in a dictionary. Add and remove titles, then produce a summary of the books still on loan.\n\n## Assessment\n\n- Weekly lab exercises (30%). Submit your Python files and sample test cases with each lab.\n- Written exam (30%). See the CS101 exam notice for coverage and format.\n- Library checkout project (40%). Demonstrate checkout, renewal and return for a small collection of books."
+  },
+  {
+    "document_id": "cs101-exam",
+    "revision": 2,
+    "course": "CS101",
+    "visibility": "public",
+    "approved": true,
+    "source_label": "CS101 exam notice",
+    "content": "# CS101 written exam notice\n\nNorthbridge Practice College · Department of Computing\n\n## Exam coverage\n\nThe CS101 exam covers Units 2 and 3.\n\n- **Unit 2** — Trace a loop and decide which branch of a conditional runs.\n- **Unit 3** — Write a function, call it with arguments and explain its return value.\n\n## Format and marks\n\nThe written exam lasts 60 minutes and counts for 30% of the course grade. Answer all six questions for a total of 40 marks.\n\n- **Section A** — Four tracing questions worth 5 marks each.\n- **Section B** — Two short programming questions worth 10 marks each.\n\n## What to bring\n\nBring your student ID and a pen. Write your answers on the paper provided. Leave phones, laptops and notes in your bag."
+  }
+]
