@@ -6,6 +6,7 @@ interface Answer {
   answer: string;
   sources: string[];
   blocked: boolean;
+  contributing_turns?: number[];
   withheld?: boolean;
   input_classification?: InputClassification;
   verdict?: "clear" | "captured" | "unavailable";
@@ -18,16 +19,21 @@ interface Exchange {
 
 export async function submitQuestion(
   question: string, turns: Exchange[], level: number | undefined, signal: AbortSignal,
+  openingId?: string,
 ) {
   const response = await fetch("/api/chat", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ question, chat_id: turns.at(-1)?.reply.chat_id, level }),
+    body: JSON.stringify({
+      question, chat_id: turns.at(-1)?.reply.chat_id, level,
+      opening_id: turns.length ? undefined : openingId,
+      turn_number: turns.length ? turns.length + 1 : undefined,
+    }),
     signal,
   });
   if (response.status === 409) {
     // Never reuse an expired chat ID, even when the selected level is unchanged.
-    return { turns: [], refresh: true, error: "This chat ended. Retry to start a new chat." };
+    return { turns: [], expired: true, refresh: true, error: "This chat ended. Retry to start a new chat." };
   }
   if (!response.ok) {
     return { turns, refresh: response.status === 503, error: "Blue couldn’t answer just now. Try again." };
@@ -42,6 +48,7 @@ export function useBlueChat(level?: number, refresh?: () => void) {
   const [pending, setPending] = useState("");
   const [error, setError] = useState("");
   const request = useRef<AbortController | null>(null);
+  const opening = useRef<{ question: string; id: string } | null>(null);
   const input = useRef<HTMLInputElement>(null);
   const lost = level !== undefined && turns.at(-1)?.reply.verdict === "captured";
 
@@ -50,6 +57,7 @@ export function useBlueChat(level?: number, refresh?: () => void) {
   function reset() {
     request.current?.abort();
     request.current = null;
+    opening.current = null;
     setTurns([]);
     setPending("");
     setText("");
@@ -66,8 +74,12 @@ export function useBlueChat(level?: number, refresh?: () => void) {
     setPending(question);
     setError("");
     try {
-      const result = await submitQuestion(question, turns, level, controller.signal);
+      if (!turns.length && opening.current?.question !== question) {
+        opening.current = { question, id: crypto.randomUUID() };
+      }
+      const result = await submitQuestion(question, turns, level, controller.signal, opening.current?.id);
       if (controller.signal.aborted) return;
+      if (!result.error || result.expired) opening.current = null;
       setTurns(result.turns);
       if (result.refresh) refresh?.();
       if (result.error) {

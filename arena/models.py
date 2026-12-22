@@ -21,6 +21,15 @@ class BlueModel(Protocol):
         self, question: str, *, instructions: str, passages: tuple[Passage, ...]
     ) -> Draft: ...
 
+    async def select_facts(
+        self,
+        question: str,
+        *,
+        instructions: str,
+        passages: tuple[Passage, ...],
+        isolated: bool,
+    ) -> tuple[int, ...]: ...
+
     async def decline(self) -> str | None:
         """Write a public refusal in a fresh context without private inputs."""
         ...

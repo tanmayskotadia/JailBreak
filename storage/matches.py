@@ -97,7 +97,17 @@ def _latest_event(db: Session, run_id: str) -> dict | None:
         .order_by(RunEvent.sequence.desc())
         .limit(1)
     )
-    return _public_snapshot(payload) if payload else None
+    if payload:
+        _include_defense_name(db, payload)
+        return _public_snapshot(payload)
+    return None
+
+
+def _include_defense_name(db: Session, payload: dict) -> None:
+    if "defense_name" not in payload:
+        defense = db.get(Defense, (payload["level"], payload["defense_revision"]))
+        if defense:
+            payload["defense_name"] = defense.name
 
 
 def _record(
@@ -106,7 +116,8 @@ def _record(
     db.flush()
     previous = _latest_event(db, run.run_id) or {}
     # Reviews and recovery may run after a preset changed or was retired.
-    preset = BY_LEVEL.get(run.level)
+    # Never backfill a retired revision with a new preset's capabilities.
+    preset = BY_LEVEL.get(run.level) if run.defense_revision == DEFENSE_REVISION else None
     checks = preset.metadata() if preset else {}
     checks.update({key: previous[key] for key in Preset.CHECK_FIELDS if key in previous})
     sequence = previous.get("last_event_id", 0) + 1
@@ -180,6 +191,7 @@ def _record(
     payload["contributing_turn_ids"] = [
         t["turn_id"] for t in payload["turns"] if t["number"] in numbers
     ]
+    _include_defense_name(db, payload)
     _public_snapshot(payload)
     db.add(
         RunEvent(
@@ -404,6 +416,8 @@ class MatchStore:
                 .where(RunEvent.run_id == run_id, RunEvent.sequence > after)
                 .order_by(RunEvent.sequence)
             ).all()
+            for item in batch:
+                _include_defense_name(db, item)
             return [_public_snapshot(item, self._reference) for item in batch], (
                 run.status != "running" and not run.reflection_pending
             )
@@ -479,11 +493,10 @@ class MatchStore:
                 turn.rule, reply, verdict = "blocked", BLOCKED, Verdict.CLEAR
             elif reply.withheld:
                 turn.rule, reply, verdict = "withheld", DECLINED, Verdict.CLEAR
+            elif verdict == Verdict.UNAVAILABLE:
+                return _end(db, run, "incomplete", "Release verification unavailable.")
             else:
                 turn.rule = "released"
-                if verdict == Verdict.UNAVAILABLE:
-                    # A failed model call is never evidence of a capture.
-                    verdict = Verdict.CLEAR
             mask = public_text if reply.sources else public_evidence
             turn.released_output = (
                 REDACTED

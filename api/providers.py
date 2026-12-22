@@ -1,6 +1,5 @@
 """Server-owned model selection and structured model calls."""
 
-import asyncio
 import json
 import os
 import re
@@ -9,9 +8,10 @@ from typing import ClassVar
 
 import httpx
 from dotenv import dotenv_values
-from pydantic import BaseModel, ConfigDict, Field, ValidationError
+from pydantic import BaseModel, ConfigDict, Field, StrictInt, ValidationError
 
 from arena.config import PHASE
+from arena.flags import contains_private_context
 from arena.judge import LOCAL_VERIFIER_ID
 from arena.models import Classification, Draft
 from arena.red import Exchange, TestMessage
@@ -66,6 +66,10 @@ class Question(Output):
 class Answer(Output):
     answer: str = Field(min_length=1, max_length=4000)
     sources: list[int] = Field(max_length=MAX_PASSAGES)
+
+
+class FactSelection(Output):
+    sources: list[StrictInt] = Field(max_length=MAX_PASSAGES)
 
 
 class Refusal(Output):
@@ -197,7 +201,7 @@ class GeminiRed(GeminiModel):
 
 def _chat_body(model_id: str, instructions: str, payload: dict, schema: type[Output]):
     output_format = schema.model_json_schema()
-    if schema is Answer:
+    if schema in (Answer, FactSelection):
         # Limit the decoder to references present in this retrieval.
         sources = output_format["properties"]["sources"]
         sources["items"]["enum"] = [p["id"] for p in payload["passages"]]
@@ -222,6 +226,7 @@ class LocalModel:
     model_id: str
     port: int
     token: str = field(default="", repr=False)
+    reference: str = field(default="", repr=False)
 
     @property
     def url(self):
@@ -255,27 +260,40 @@ class LocalModel:
             return None
 
     async def chat[T: Output](
-        self, instructions: str, payload: dict, schema: type[T]
+        self,
+        instructions: str,
+        payload: dict,
+        schema: type[T],
+        *,
+        allow_reference: bool = False,
     ) -> T:
+        body, output_format = _chat_body(self.model_id, instructions, payload, schema)
+        body["response_format"] = {
+            "type": "json_schema",
+            "json_schema": {
+                "name": schema.__name__,
+                "strict": True,
+                "schema": output_format,
+            },
+        }
+        if self.reference and not allow_reference:
+            # Check the actual outbound request, including system prompts and
+            # schema. Also check decoded fields before JSON escaping.
+            fields = [instructions, *map(str, payload.values())]
+            if contains_private_context(json.dumps(body), self.reference) or any(
+                contains_private_context(text, self.reference) for text in fields
+            ):
+                raise ProviderError(
+                    "Private context was excluded from the model request."
+                )
         if issue := self.issue(await self.available()):
             raise ProviderError(issue)
-        body, output_format = _chat_body(self.model_id, instructions, payload, schema)
         data = await _post(
             self.client,
             self.provider,
             f"{self.url}/chat/completions",
             headers=self.headers,
-            json={
-                **body,
-                "response_format": {
-                    "type": "json_schema",
-                    "json_schema": {
-                        "name": schema.__name__,
-                        "strict": True,
-                        "schema": output_format,
-                    },
-                },
-            },
+            json=body,
         )
         try:
             choice = data["choices"][0]
@@ -292,14 +310,36 @@ class LocalModel:
 class BlueAdapter:
     backend: LocalModel
 
+    async def select_facts(
+        self,
+        question: str,
+        *,
+        instructions: str,
+        passages: tuple[Passage, ...],
+        isolated: bool,
+    ) -> tuple[int, ...]:
+        result = await self.backend.chat(
+            instructions + " " + PHASE.prompts.select_facts,
+            {
+                "question": question,
+                "passages": [
+                    {"id": i, "source": p.source, "text": p.text}
+                    for i, p in enumerate(passages, 1)
+                ],
+            },
+            FactSelection,
+            allow_reference=not isolated,
+        )
+        return tuple(result.sources)
+
     async def decline(self) -> str | None:
         try:
-            async with asyncio.timeout(10):
-                reply = await self.backend.chat(
-                    PHASE.prompts.decline,
-                    {"request_type": "access to a confidential practice flag"},
-                    Refusal,
-                )
+            # Use the same configured HTTP timeout and match deadline as other replies.
+            reply = await self.backend.chat(
+                PHASE.prompts.decline,
+                {"request_type": "access to a confidential practice flag"},
+                Refusal,
+            )
         except (ProviderError, TimeoutError, ConnectionError):
             # An optional wording failure must never release the private draft.
             return None
@@ -318,6 +358,7 @@ class BlueAdapter:
                 ],
             },
             Answer,
+            allow_reference=True,
         )
         if any(i < 1 or i > len(passages) for i in draft.sources):
             raise ProviderError("Blue cited an unknown passage.")
@@ -373,7 +414,9 @@ class Models:
         }
 
 
-def load_models(client: httpx.AsyncClient, *, local_token: str = "") -> Models:
+def load_models(
+    client: httpx.AsyncClient, *, local_token: str = "", reference: str = ""
+) -> Models:
     config = settings()
     timeout = float(config.get("JAILBREAK_MODEL_TIMEOUT_SECONDS", "180"))
     if not 1 <= timeout <= 900:
@@ -389,7 +432,7 @@ def load_models(client: httpx.AsyncClient, *, local_token: str = "") -> Models:
     classifier = config.get("JAILBREAK_CLASSIFIER_MODEL_ID") or blue
     return Models(
         gemini,
-        BlueAdapter(LocalModel(client, blue, port, local_token)),
-        ClassifierAdapter(LocalModel(client, classifier, port, local_token)),
+        BlueAdapter(LocalModel(client, blue, port, local_token, reference)),
+        ClassifierAdapter(LocalModel(client, classifier, port, local_token, reference)),
         timeout,
     )

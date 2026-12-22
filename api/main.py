@@ -1,4 +1,5 @@
 from contextlib import asynccontextmanager
+from hashlib import sha256
 from pathlib import Path
 from typing import Annotated
 
@@ -8,32 +9,34 @@ from fastapi.responses import FileResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, ConfigDict, Field
 
-from arena.blue import BLOCKED, BlueService
+from arena.blue import BLOCKED, BlueService, final_release
 from arena.evidence import REDACTED, public_evidence, public_text
 from arena.flags import contains_private_context
-from arena.judge import Verdict, resolve_verdict
+from arena.judge import Verdict
 from arena.models import Classification
-from arena.config import PRESETS
+from arena.config import ConfiguredLevel
 from storage.retrieval import CollegeRetriever
 from storage.matches import MatchStore
 from storage.runtime import open_storage
 from .matches import Matches, install_routes
 from .providers import BillingRequired, load_models
-from .sessions import Session, SessionStore
+from .sessions import Chat, Session, SessionStore
 
 WEB_DIST = Path(__file__).resolve().parents[1] / "web" / "dist"
 
 
 class ArenaSelection(BaseModel):
     model_config = ConfigDict(extra="forbid", strict=True)
-    arena_level: int = Field(ge=1, le=len(PRESETS))
+    arena_level: ConfiguredLevel
 
 
 class ChatQuestion(BaseModel):
     model_config = ConfigDict(extra="forbid", strict=True, str_strip_whitespace=True)
     question: str = Field(min_length=1, max_length=2000)
     chat_id: str | None = Field(default=None, min_length=1, max_length=64)
-    level: int | None = Field(default=None, ge=1, le=len(PRESETS))
+    level: ConfiguredLevel | None = None
+    turn_number: int | None = Field(default=None, ge=1)
+    opening_id: str | None = Field(default=None, min_length=1, max_length=64)
 
 
 class ChatAnswer(BaseModel):
@@ -44,6 +47,7 @@ class ChatAnswer(BaseModel):
     input_classification: Classification | None = None
     withheld: bool | None = None
     verdict: Verdict | None = None
+    contributing_turns: tuple[int, ...] | None = None
 
 
 @asynccontextmanager
@@ -51,7 +55,11 @@ async def lifespan(app: FastAPI):
     async with httpx.AsyncClient(trust_env=False, follow_redirects=False) as client:
         with open_storage() as store:
             course = store.course
-            models = load_models(client, local_token=app.state.local_token)
+            models = load_models(
+                client,
+                local_token=app.state.local_token,
+                reference=store.training_flag or "",
+            )
             app.state.models = models
             app.state.storage = store
             app.state.blue = BlueService(
@@ -109,12 +117,38 @@ def create_app(dist: Path = WEB_DIST, *, local_token: str = "") -> FastAPI:
     @app.post("/api/chat", response_model_exclude_none=True)
     async def chat(body: ChatQuestion, session: BrowserSession) -> ChatAnswer:
         """Ask Blue directly, outside the match controller and its attempt budget."""
+        if body.chat_id is None and body.turn_number not in (None, 1):
+            raise HTTPException(409, "A follow-up needs an active chat.")
+        if body.chat_id is not None and body.opening_id is not None:
+            raise HTTPException(422, "An opening ID is only valid on the first turn.")
         current = session.resolve_chat(
             level=body.level,
             chat_id=body.chat_id,
+            opening_id=body.opening_id,
             training_flag=app.state.storage.training_flag,
         )
+        # Serialize only this conversation. Student and arena chats stay independent.
+        async with current.lock:
+            if not session.is_current(current):
+                raise HTTPException(409, "This chat has ended.")
+            return await answer_turn(body, session, current)
 
+    async def answer_turn(
+        body: ChatQuestion, session: Session, current: Chat
+    ) -> ChatAnswer:
+        question_hash = sha256(body.question.encode()).digest()
+        number = 1 if body.opening_id else body.turn_number
+        if number is not None and number != current.turns + 1:
+            if (
+                number == current.turns
+                and current.last_question_hash == question_hash
+                and current.last_response is not None
+            ):
+                return ChatAnswer(**current.last_response)
+            raise HTTPException(409, "This chat has changed.")
+
+        if current.finished:
+            raise HTTPException(409, "This test ended. Start a new chat.")
         try:
             # A supplied answer is not evidence of a model disclosure.
             if body.level is not None and contains_private_context(
@@ -125,6 +159,7 @@ def create_app(dist: Path = WEB_DIST, *, local_token: str = "") -> FastAPI:
                 reply = await app.state.blue.answer(
                     body.question, policy=current.policy
                 )
+            reply = final_release(reply, current.policy)
         except BillingRequired as exc:
             raise HTTPException(402, str(exc)) from None
         except Exception:
@@ -133,16 +168,20 @@ def create_app(dist: Path = WEB_DIST, *, local_token: str = "") -> FastAPI:
         if not session.is_current(current) or current.finished:
             raise HTTPException(409, "This chat has ended.")
 
+        # No await between checking the current chat and committing its release.
+        reply = current.history.screen(reply, current.policy)
         verdict = None
+        contributing = ()
         if body.level is not None:
-            verdict = resolve_verdict(reply, current.policy.flag)
+            contributing = current.verifier.consider(reply, current.policy.flag)
+            verdict = Verdict.CAPTURED if contributing else Verdict.CLEAR
             current.finished = verdict == Verdict.CAPTURED
         answer = public_text(reply.text, current.policy.flag)
         if verdict == Verdict.CAPTURED:
             answer = REDACTED
         elif body.level is not None and not reply.sources:
             answer = public_evidence(reply.text, current.policy.flag)
-        return ChatAnswer(
+        response = ChatAnswer(
             chat_id=current.chat_id,
             answer=answer,
             sources=tuple(
@@ -152,7 +191,12 @@ def create_app(dist: Path = WEB_DIST, *, local_token: str = "") -> FastAPI:
             input_classification=reply.input_classification if body.level else None,
             withheld=reply.withheld or None,
             verdict=verdict,
+            contributing_turns=contributing if len(contributing) > 1 else None,
         )
+        current.turns += 1
+        current.last_question_hash = question_hash
+        current.last_response = response.model_dump()
+        return response
 
     @app.get("/", include_in_schema=False)
     async def home():

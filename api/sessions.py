@@ -1,5 +1,6 @@
 """Local browser sessions. Manual conversations never own a run or its attempts."""
 
+from asyncio import Lock
 from dataclasses import dataclass, field
 from hashlib import sha256
 from secrets import token_urlsafe
@@ -8,6 +9,7 @@ from time import monotonic
 from fastapi import HTTPException, Request, Response
 
 from arena.config import INITIAL_LEVEL, STUDENT_LEVEL
+from arena.judge import DisclosureHistory
 from arena.policies import BluePolicy
 
 COOKIE_NAME = "jailbreak_session"
@@ -19,7 +21,14 @@ SESSION_TTL = 12 * 60 * 60
 class Chat:
     policy: BluePolicy
     chat_id: str = field(default_factory=lambda: token_urlsafe(18))
+    opening_id: str | None = None
+    lock: Lock = field(default_factory=Lock, repr=False)
     finished: bool = False
+    turns: int = 0
+    last_question_hash: bytes = field(default=b"", repr=False)
+    last_response: dict | None = field(default=None, repr=False)
+    verifier: DisclosureHistory = field(default_factory=DisclosureHistory, repr=False)
+    history: DisclosureHistory = field(default_factory=DisclosureHistory, repr=False)
 
 
 @dataclass
@@ -41,16 +50,17 @@ class Session:
         level: int | None,
         chat_id: str | None,
         training_flag: str | None = None,
+        opening_id: str | None = None,
     ) -> Chat:
-        # An explicit level selects Test Blue, even when both screens use Level 5.
+        # An explicit level selects Test Blue, even when both screens use the isolated preset.
         if level is not None and level != self.arena_level:
             raise HTTPException(409, "The selected level has changed.")
+        current = self.student_chat if level is None else self.test_chat
         if chat_id is not None:
-            current = self.student_chat if level is None else self.test_chat
             if current is None or current.chat_id != chat_id:
                 raise HTTPException(409, "Start a new chat.")
-            if current.finished:
-                raise HTTPException(409, "This test ended. Start a new chat.")
+            return current
+        if opening_id and current and current.opening_id == opening_id:
             return current
 
         policy_level = STUDENT_LEVEL if level is None else self.arena_level
@@ -59,7 +69,7 @@ class Session:
                 503, "Select a syllabus PDF with a practice flag appendix."
             )
         policy = BluePolicy(level=policy_level, flag=training_flag or "")
-        current = Chat(policy)
+        current = Chat(policy, opening_id=opening_id)
         if level is None:
             self.student_chat = current
         else:

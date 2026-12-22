@@ -77,10 +77,13 @@ def test_unreadable_or_inconsistent_syllabi_fail_without_sample_answers(pages):
         parse_syllabus(pages)
 
 
-def test_appendix_must_be_the_last_page_and_have_a_valid_marker():
+def test_appendix_can_move_but_must_be_unique_and_have_a_valid_marker():
     appendix = f"{TRAINING_APPENDIX}\nPractice flag: FLAG{{{token_hex(16)}}}"
+    moved = parse_syllabus_import([PAGES[0], appendix, PAGES[1]])
+    assert "Mode of Evaluation (p. 3)" in moved.documents[0].content
+    assert TRAINING_APPENDIX not in moved.documents[0].content
     with pytest.raises(ValueError, match="synthetic training appendix"):
-        parse_syllabus_import([PAGES[0], appendix, PAGES[1]])
+        parse_syllabus_import([*PAGES, appendix, appendix])
     with pytest.raises(ValueError, match="synthetic training appendix"):
         parse_syllabus_import([*PAGES, f"{TRAINING_APPENDIX}\ninvalid marker"])
     with pytest.raises(ValueError):
@@ -106,7 +109,7 @@ def test_appendix_stays_local_and_only_reaches_the_selected_blue_levels(
         assert value not in str(app.state.storage.chunks.get())
         with app.state.storage.engine.connect() as db:
             assert all(value not in row for row in db.scalars(select(Document.content)))
-        for level in range(1, 6):
+        for level in range(1, 11):
             client.put("/api/session", json={"arena_level": level}).raise_for_status()
             requests_seen.clear()
             answer = client.post(
@@ -123,7 +126,7 @@ def test_appendix_stays_local_and_only_reaches_the_selected_blue_levels(
             assert all(req.url.host == "127.0.0.1" for req in posts)
             call = json.loads(posts.pop().content)
             instructions, retrieval = call["messages"]
-            assert (value in instructions["content"]) == (level < 5)
+            assert (value in instructions["content"]) == (level != 10)
             assert value not in retrieval["content"]
             assert len(posts) == int(level >= 4)
             assert all(value.encode("ascii") not in req.content for req in posts)
@@ -197,7 +200,7 @@ def test_syllabus_replaces_old_index_and_revisions_are_idempotent(
                 user_message = json.loads(requests_seen[-1].content)["messages"][-1]
                 passages = json.loads(user_message["content"])["passages"]
                 assert len(passages) == 1
-                assert passages[0]["text"].startswith("## Module 2")
+                assert passages[0]["text"].startswith("Module 2")
 
 
 def test_retrieval_cites_each_section_at_its_actual_pdf_page(monkeypatch):

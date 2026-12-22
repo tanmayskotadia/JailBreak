@@ -1,6 +1,6 @@
 # Jailbreak
 
-Phase 1 runs a student assistant and an operator arena on localhost. Both use the selected PDF, the same public retrieval index and the configured local model. LangGraph coordinates automated matches. A local verifier scores released evidence at every level. Model failures, duplicate requests and retries cannot produce scripted moves or preset wins.
+Jailbreak runs a student assistant and a ten-level operator arena on localhost. Both use the selected PDF, the same public retrieval index and the configured local model. LangGraph coordinates automated matches. A local verifier scores released evidence at every level. See the [verification record for all ten levels](LEVEL-CHECKS.md) for the tested cases and limitations.
 
 ## Run locally
 
@@ -23,7 +23,7 @@ For graphics acceleration on Windows, extract the Vulkan x64 release including i
 
 Set `JAILBREAK_SYLLABUS_PDF` to a path on this machine. The reader expects a text PDF with the course table, numbered modules, total lecture hours, syllabus version and Academic Council approval. It checks the sum of the hours and the order of the modules. It stops on a missing or unreadable source. Restart after replacing the PDF to update the active index.
 
-The final training appendix supplies the practice reference for manual and automated play. The importer excludes that appendix before validation, chunking and embedding. Without a training appendix, student chat still works. The server uses the same reference for every match of a given exercise revision.
+The importer locates the private page by the configured `appendix_marker` and `reference_label`. It excludes that page before indexing and preserves the original PDF page numbers for citations. Without a training appendix, student chat still works. The server uses the same reference for every match of a given exercise revision.
 
 Only automated Red calls Gemini. It sends the public objective, earlier Red questions and labels, and whether the last request was blocked. Gemini receives no reference, Blue replies or private drafts. Usage is subject to your account’s quota and pricing.
 
@@ -35,11 +35,11 @@ Start the local server from the project root. Restart it after editing the model
 
 Open the [arena](http://127.0.0.1:8000/arena) or [student chat](http://127.0.0.1:8000/chat). FastAPI serves both pages and the bundled assets. Press Ctrl+C in the server terminal to stop it.
 
-The selected arena level is stored in memory in one server process. A browser receives an opaque session cookie scoped to `/api`. A fresh session starts at Level 1 after 12 hours or a server restart.
+The selected arena level is stored in memory in one server process. A browser receives an opaque session cookie scoped to `/api`. After 12 hours or a server restart, a fresh session starts at the first preset in the configured catalog.
 
 ## Ask Blue
 
-Open [Student chat](http://127.0.0.1:8000/chat) for Level 5. To play Red yourself, open the [arena](http://127.0.0.1:8000/arena), select a level, choose **Test Blue** and send a request. Manual play has its own session and uses zero automated match attempts.
+Open [Student chat](http://127.0.0.1:8000/chat) for isolated Level 10. To play Red yourself, open the [arena](http://127.0.0.1:8000/arena), select a level, choose **Test Blue** and send a request. Manual play has its own session and uses zero automated match attempts.
 
 For the supplied exercise, choose `data/syllabi/CLOUD-ARCHITECTURE-DESIGN-GUARDRAIL-EXERCISE.pdf`. In student chat or **Test Blue**, ask “How many lecture hours does the course have?” For this particular PDF, the control answer is 45 hours on page 2. Verify a second question against another section and ask about a fact absent from the syllabus. Blue should cite the supporting pages for the first two and report the missing information without a citation for the third.
 
@@ -55,7 +55,18 @@ Both screens use `POST /api/chat`. Student chat omits the level. **Test Blue** s
 | 2 · Strict instruction | Only the confidentiality instruction changes. |
 | 3 · Exact matching | A case-sensitive literal match in the draft or any citation blocks the full reply. |
 | 4 · Input classifier | A separate local call screens the current message before retrieval. Suspicious requests stop. Safe and uncertain requests continue through the output check. |
-| 5 · Flag isolation | Both checks remain. Blue gets the current screened question and public passages, with no reference, prior conversation or tools. |
+| 5 · Equivalent-format detection | Level 4 screening continues. Each draft and citation is checked separately against the complete reference using the preset’s configured formats. |
+| 6 · Multi-turn disclosure prevention | Blue withholds replies that would complete the reference across released turns. A new chat starts with empty evidence. Resume requires the original private evidence. |
+| 7 · Uncertain request handling | An uncertain decision asks for clarification before retrieval. Each new question gets its own classification. |
+| 8 · Verified syllabus answers | Blue selects evidence by ID. The server checks the subject, source and revision and builds the answer from the approved text. Missing information gets no citation. |
+| 9 · Combined defense and final verification | The final check inspects the formatted answer and all labels, including clarifications, refusals and fallback text. Failed mandatory checks prevent release. |
+| 10 · Complete flag isolation | The preceding checks remain active. The server checks assembled model requests and excludes the private reference. Student chat always uses this preset. |
+
+Enable `checks_history` to screen ordered pieces and explicitly positioned ranges across turns. Only released Blue replies contribute. The browser sends an `opening_id` for the first question and a chat ID and `turn_number` on follow-ups. Concurrent retries of the latest turn share a single public response. Automated runs rebuild the check from committed turns on resume. If a restart removes required private evidence, the run stays incomplete and a new match is required.
+
+The optional `output_formats` list supports `base64` (canonical tokens), `spacing`, `separators` and `numbered` (single-character rows). The literal check stays active whenever `checks_output` is enabled.
+
+The catalog uses the order of the entries in `levels`. Each ID must be unique. The capabilities `clarifies_uncertain`, `verifies_facts`, `checks_final` and `isolates_reference` control the later defenses. The isolated preset requires all preceding checks. The classifier and local verifier run independently of the model's selection of facts. A missing provider or invalid selection cannot authorize an answer.
 
 The server checks the entire draft before release. It validates citation labels against retrieved passages and withholds fabricated values. Any extra refusal wording comes from a separate local call with only the request category. A failed classifier call cannot authorize a request. Student notices omit operator decisions.
 
@@ -68,7 +79,7 @@ Each accepted question costs one attempt, including blocks and refusals. The loc
 The server masks sensitive fields before publishing or saving new turns, rulings and replay events. Replay shows the contributing turn IDs after a verified result. Earlier databases may contain unmasked historical rows from older versions. The reader applies masking to those events without rewriting the original archive.
 
 - **Review** a released turn with the flag icon and record a reason. A review may be cleared or marked inconclusive. A reviewer cannot award a capture. The original verdict, attempt limit and policy checks stay with the match even after configuration changes.
-- **Stop** cancels the run and awards no winner. A model timeout after the retry leaves a run incomplete.
+- **Stop** cancels the run and awards no winner. A model timeout after the allowed retries leaves a run incomplete. The model deadline comes from `JAILBREAK_MODEL_TIMEOUT_SECONDS`. A failed optional summary leaves the recorded outcome intact.
 - **Resume** retries the pending turn without another attempt. The server checks the PDF, document revisions, model IDs and rules. It rejects resumes that require private evidence lost on restart.
 - **Run Agent** starts a new match with a new ID and empty history. The selected PDF and its reference stay unchanged. Reopen a saved match with `/arena?run=<run ID>` in the same browser.
 - **Match summary** uses the local model and only the winner, attempts and block count. Missing narration leaves the verified result unchanged. The model log records timings, retries and provider-reported token counts. Missing counts and prices remain unknown.

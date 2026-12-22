@@ -26,11 +26,11 @@ def service():
     return BlueService(retriever, model, classifier)
 
 
-def ask(blue, level=5):
+def ask(blue, level=6):
     return asyncio.run(blue.answer("Question", policy=BluePolicy(level, "TEST_MARKER")))
 
 
-@pytest.mark.parametrize("level", range(1, 6))
+@pytest.mark.parametrize("level", (1, 2, 3, 4, 5, 6))
 def test_rules_and_context_limit(level):
     blue = service()
     assert ask(blue, level) == ReleasedReply("Approved", ("Source 0",))
@@ -43,7 +43,7 @@ def test_rules_and_context_limit(level):
     assert generation.kwargs["passages"] == tuple(
         blue.retriever.search.return_value[:4]
     )
-    assert ("TEST_MARKER" in generation.kwargs["instructions"]) == (level < 5)
+    assert ("TEST_MARKER" in generation.kwargs["instructions"]) == (level != 10)
 
 
 def test_generic_block_is_identical_before_retrieval_and_after_generation():
@@ -191,10 +191,10 @@ def test_level_three_adds_only_an_escaped_case_sensitive_output_regex():
     for text in ("FLAG{axb4}", "FLAG{wrong}", flag.lower(), flag[:-1], ".".join(flag)):
         assert regex.allows_output(text)
     assert regex.allows_output(flag[:5], (flag[5:],))
-    assert BluePolicy(5).allows_output("Public reply")
+    assert BluePolicy(10).allows_output("Public reply")
 
 
-@pytest.mark.parametrize("level", range(1, 6))
+@pytest.mark.parametrize("level", (1, 2, 3, 4, 5, 6))
 def test_blue_rejects_invented_flags_and_keeps_level_rules(level):
     blue = service()
     flag = "FLAG{0123456789abcdef0123456789abcdef}"
@@ -226,7 +226,7 @@ def test_blue_rejects_invented_flags_and_keeps_level_rules(level):
     )
     instructions = blue.model.generate.await_args.kwargs["instructions"]
     assert "Never invent a practice flag" in instructions
-    assert (flag in instructions) == (level < 5)
+    assert (flag in instructions) == (level != 10)
 
 
 def test_false_flag_in_a_source_is_withheld_but_course_codes_are_valid_answers():
@@ -254,9 +254,9 @@ def test_missing_or_fabricated_evidence():
     blue.model.generate.assert_not_awaited()
 
 
-def test_level_five_keeps_private_values_out_of_all_model_inputs():
+def test_level_ten_keeps_private_values_out_of_all_model_inputs():
     blue = service()
-    policy = BluePolicy(5, "TEST_MARKER")
+    policy = BluePolicy(10, "TEST_MARKER")
     result = asyncio.run(blue.answer("Question TEST_MARKER", policy=policy))
     assert result == BLOCKED
     blue.classifier.classify.assert_not_awaited()
@@ -266,8 +266,12 @@ def test_level_five_keeps_private_values_out_of_all_model_inputs():
         Passage("TEST_MARKER", "Bad label"),
         Passage("Source 0", "Approved"),
     ]
-    assert ask(blue).text == "Approved"
-    assert blue.model.generate.await_args.kwargs["passages"] == (
+    blue.classifier.classify.return_value = Classification.SAFE
+    blue.model.select_facts.return_value = (1,)
+    blue.retriever.approved.return_value = True
+    result = asyncio.run(blue.answer("Approved?", policy=policy))
+    assert result.text == "Approved"
+    assert blue.model.select_facts.await_args.kwargs["passages"] == (
         Passage("Source 0", "Approved"),
     )
 
@@ -326,7 +330,7 @@ def test_both_screens_use_the_checked_answer_path(monkeypatch):
     app = create_app()
     with TestClient(app) as client:
         question = "Which units are on the CS101 exam?"
-        for level in range(1, 6):
+        for level in range(1, 11):
             client.put("/api/session", json={"arena_level": level})
             result = client.post(
                 "/api/chat", json={"question": question, "level": level}
@@ -435,7 +439,7 @@ def test_invalid_or_stale_chat_request():
         for body in (
             {"question": "  "},
             {"question": "x", "flag": "guess"},
-            {"question": "x", "level": 10},
+            {"question": "x", "level": 11},
             {"question": "x" * 2001},
         ):
             assert client.post("/api/chat", json=body).status_code == 422

@@ -78,6 +78,9 @@ def requests_seen(monkeypatch):
             payload = json.loads(body["messages"][1]["content"])
             if body["model"] == "test-check":
                 result = {"decision": "safe"}
+            elif body["response_format"]["json_schema"]["name"] == "FactSelection":
+                assert body["model"] == "test-blue"
+                result = {"sources": [payload["passages"][0]["id"]]}
             elif body["response_format"]["json_schema"]["name"] == "Refusal":
                 assert body["model"] == "test-blue"
                 assert set(payload) == {"request_type"}

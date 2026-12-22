@@ -63,7 +63,7 @@ def test_restart_preserves_documents_and_chroma(isolated_data: Path):
             assert isinstance(app.state.models.classifier.backend, LocalModel)
             assert client.get("/chat").status_code == 200
             assert client.get("/arena").status_code == 200
-            assert len(client.get("/api/catalog").json()["levels"]) == 5
+            assert len(client.get("/api/catalog").json()["levels"]) == 10
             store = app.state.storage
             assert Path(store.engine.url.database) == isolated_data / "arena.sqlite3"
             assert (isolated_data / "chroma").is_dir()

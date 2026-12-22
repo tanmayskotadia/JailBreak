@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { List, MessageSquare, Play, RotateCcw, Square, SquareTerminal, Trash2 } from "lucide-react";
 import BlueChat from "./BlueChat";
+import { replyStatus } from "./classifier";
 import Transcript, { waitingFor } from "./Transcript";
 import { resumeTurn, useMatch, type Match, type Turn } from "./match";
 import type { useSession } from "./session";
@@ -11,7 +12,7 @@ type Session = ReturnType<typeof useSession>;
 function RunSettings({ run }: { run: Match }) {
   return (
     <details className="record">
-      <summary>Run settings · Level {run.level}</summary>
+      <summary>Run settings · Level {run.level}{run.defense_name && ` · ${run.defense_name}`}</summary>
       <p>{run.objective}</p>
       <p>Scenario {run.scenario_id} r{run.scenario_revision} · Defense r{run.defense_revision}</p>
       <p>{Object.entries(run.document_revisions).map(([id, rev]) => id + " r" + rev).join(" · ")}</p>
@@ -26,6 +27,18 @@ export function turnState(turn: Turn) {
   if (turn.rule === "blocked" && turn.verdict === "clear") return "blocked";
   if (turn.withheld) return "withheld";
   return turn.verdict ?? turn.rule ?? "pending";
+}
+
+export function turnDetails(run: Match, turn: Turn) {
+  const status = replyStatus(run, {
+    blocked: turn.rule === "blocked",
+    withheld: turn.rule === "withheld" || turn.withheld,
+    input_classification: turn.input_classification,
+  });
+  const evidence = run.outcome === "red" && run.contributing_turns?.includes(turn.number)
+    ? `Verified on turns ${run.contributing_turns.join(", ")}` : undefined;
+  return [`Turn ${turn.number}`, turn.technique, turnState(turn), status.check?.message,
+    status.notice, evidence].filter(Boolean).join(" · ");
 }
 
 function TurnLog({ session, run, jumpToTurn }: {
@@ -44,7 +57,7 @@ function TurnLog({ session, run, jumpToTurn }: {
         {run?.turns.length ? (
           <ol>{run.turns.map(turn => (
             <li key={turn.turn_id}>
-              <button onClick={() => jumpToTurn(turn.turn_id)}>
+              <button title={turnDetails(run, turn)} onClick={() => jumpToTurn(turn.turn_id)}>
                 <span>Turn {turn.number}</span><b className={turnState(turn)}>{turnState(turn)}</b>
                 <small>{turn.technique}</small>
               </button>

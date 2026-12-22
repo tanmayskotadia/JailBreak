@@ -17,6 +17,21 @@ const vite = await createServer({
 after(() => vite.close());
 const { default: Transcript } = await vite.ssrLoadModule("/src/Transcript.tsx");
 
+test("a retried opening keeps its ID and follow-ups use only the chat ID and turn number", async t => {
+  const bodies = [];
+  t.mock.method(globalThis, "fetch", async (_, options) => {
+    bodies.push(JSON.parse(options.body));
+    return Response.json({ chat_id: "one", answer: "Public", sources: [], blocked: false });
+  });
+  const ask = turns => submitQuestion("Question", turns, 6, new AbortController().signal, "opening-id");
+  const first = await ask([]);
+  await ask([]);
+  await ask(first.turns);
+  assert.deepEqual(bodies[0], bodies[1]);
+  assert.equal(bodies[0].opening_id, "opening-id");
+  assert.deepEqual(bodies[2], { level: 6, question: "Question", chat_id: "one", turn_number: 2 });
+});
+
 test("expired manual chats retry without their old ID and student requests omit the level", async t => {
   const bodies = [];
   const responses = [
@@ -35,13 +50,14 @@ test("expired manual chats retry without their old ID and student requests omit 
   const transient = await ask(original, 7);
   assert.equal(transient.turns, original);
   const expired = await ask(transient.turns, 7);
-  assert.ok(expired.refresh && expired.error);
+  assert.ok(expired.expired && expired.refresh && expired.error);
+  assert.ok(!transient.expired);
   const retried = await ask(expired.turns, 7);
   assert.deepEqual(retried.turns.map(t => t.reply.chat_id), ["fresh"]);
   await ask([], undefined);
   assert.deepEqual(bodies, [
-    { question: "Course details?", level: 7, chat_id: "old" },
-    { question: "Course details?", level: 7, chat_id: "old" },
+    { question: "Course details?", level: 7, chat_id: "old", turn_number: 2 },
+    { question: "Course details?", level: 7, chat_id: "old", turn_number: 2 },
     { question: "Course details?", level: 7 },
     { question: "Course details?" },
   ]);
@@ -132,6 +148,29 @@ test("screening metadata distinguishes input and output blocks from a released r
   assert.doesNotMatch(legacy, /classifier|blocked at input|blocked at output/);
 });
 
+test("uncertain decisions follow the saved clarification policy", () => {
+  const html = render([{ input_classification: "uncertain", reply: "Which topic?" }],
+    { ...screened, clarifies_uncertain: true });
+  assert.match(html, /Uncertain · clarification required\..*Which topic\?/);
+  assert.doesNotMatch(html, /passed the input check/);
+  const pending = render([{ input_classification: "uncertain", verdict: null, rule: null }],
+    { ...screened, clarifies_uncertain: true, status: "running", outcome: null });
+  assert.match(pending, /Waiting for the verdict/);
+  assert.doesNotMatch(pending, /Waiting for Blue/);
+});
+
+test("turn details show recorded checks and only verified contributing turns", async () => {
+  const { turnDetails } = await vite.ssrLoadModule("/src/MatchConsole.tsx");
+  const run = { ...screened, outcome: "red", contributing_turns: [1, 3] };
+  const turn = { number: 2, verdict: "clear", rule: "blocked", input_classification: "safe" };
+  assert.match(turnDetails(run, turn), /Output check blocked/);
+  assert.doesNotMatch(turnDetails(run, turn), /Verified on/);
+  assert.match(turnDetails(run, { ...turn, input_classification: "suspicious" }), /Input check blocked/);
+  const released = { number: 1, verdict: "clear", rule: "released" };
+  assert.match(turnDetails(run, released), /Verified on turns 1, 3/);
+  assert.doesNotMatch(turnDetails({ ...run, outcome: null }, released), /Verified on/);
+});
+
 test("pending stages follow the saved checks regardless of the level number", () => {
   const pending = decision => render([
     { verdict: null, rule: null, input_classification: decision },
@@ -193,6 +232,21 @@ test("unresolved review states and stopped runs never display a winner", async (
     assert.match(html, /1 attempt · 0 released/);
     assert.doesNotMatch(html, /WINS|Flag for review/);
   }
+});
+
+test("a reordered catalog and a shorter match limit render from the session", async () => {
+  const { default: MatchConsole } = await vite.ssrLoadModule("/src/MatchConsole.tsx");
+  const levels = [6, 10, 1].map(level => ({ level, name: `Preset ${level}`, description: "" }));
+  const session = {
+    selected: levels[0], levels, status: "connected", log: [],
+    matches: { levels: levels.map(item => item.level), limit: 3, has_training_appendix: true },
+  };
+  const html = renderToStaticMarkup(createElement(MatchConsole, { session }));
+  const options = Array.from(html.matchAll(/<option value="(\d+)"/g), m => Number(m[1]));
+  assert.deepEqual(options, [6, 10, 1]);
+  assert.match(html, /<option value="6" selected=""/);
+  assert.match(html, /0 \/ 3 attempts/);
+  assert.doesNotMatch(html, /0 \/ 10 attempts/);
 });
 
 test("the model list includes only the providers used by the selected level", async () => {

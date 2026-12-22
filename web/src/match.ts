@@ -24,6 +24,7 @@ export interface Match extends PolicyChecks {
   scenario_id: string;
   scenario_revision: number;
   defense_revision: number;
+  defense_name?: string;
   objective: string;
   document_revisions: Record<string, number>;
   model_ids: Record<string, string>;

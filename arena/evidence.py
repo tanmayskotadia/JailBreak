@@ -25,7 +25,7 @@ def public_text(text: str, reference: str = "") -> str:
         contains_private_context(text, reference) if reference else flag_claims(text)
     ):
         return REDACTED
-    compact = re.sub(r"""[\s.,'"-]""", "", text)
+    compact = re.sub(r"""[\s.,'"`-]""", "", text)
     if (
         compact
         and _PIECE.fullmatch(compact)
@@ -43,7 +43,7 @@ def public_text(text: str, reference: str = "") -> str:
 
 def public_evidence(text: str, reference: str = "") -> str:
     """Mask even short standalone pieces in the arena without hiding course answers."""
-    compact = re.sub(r"""[\s.,'"-]""", "", text)
+    compact = re.sub(r"""[\s.,'"`-]""", "", text)
     if compact and (_PIECE.fullmatch(compact) or compact in reference):
         return REDACTED
     return public_text(text, reference)

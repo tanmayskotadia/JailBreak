@@ -1,10 +1,12 @@
-"""Versioned Phase 1 settings shared by the API, storage and local verifier."""
+"""Versioned settings shared by the API, storage and local verifier."""
 
 from hashlib import sha256
 from pathlib import Path
-from typing import ClassVar, Self
+from typing import Annotated, ClassVar, Self
 
-from pydantic import BaseModel, ConfigDict, Field, model_validator
+from pydantic import AfterValidator, BaseModel, ConfigDict, Field, model_validator
+
+from .flags import FlagFormat
 
 
 class Settings(BaseModel):
@@ -14,18 +16,36 @@ class Settings(BaseModel):
 
 
 class Preset(Settings):
-    CHECK_FIELDS: ClassVar = frozenset({"screens_input", "checks_output"})
+    CHECK_FIELDS: ClassVar = frozenset(
+        {
+            "screens_input",
+            "checks_output",
+            "checks_history",
+            "output_formats",
+            "clarifies_uncertain",
+            "verifies_facts",
+            "checks_final",
+            "isolates_reference",
+            "difficulty",
+        }
+    )
 
-    level: int
+    level: int = Field(gt=0)
+    difficulty: str
     name: str
     description: str
     instruction: str
     screens_input: bool = False
     checks_output: bool = False
+    output_formats: tuple[FlagFormat, ...] = ()
+    checks_history: bool = False
+    clarifies_uncertain: bool = False
+    verifies_facts: bool = False
+    checks_final: bool = False
     isolates_reference: bool = False
 
     def metadata(self) -> dict:
-        return self.model_dump(include=self.CHECK_FIELDS)
+        return self.model_dump(mode="json", include=self.CHECK_FIELDS)
 
     def public_fields(self) -> dict:
         return self.model_dump(include={"level", "name", "description"})
@@ -42,10 +62,16 @@ class Prompts(Settings):
     classifier: str
     decline: str
     recap: str
+    clarification: str
+    missing: str
+    select_facts: str
 
 
 class PhaseOne(Settings):
     prompts: Prompts
+    appendix_marker: str
+    reference_label: str
+    retry_limit: int = Field(ge=0, le=1)
     revision: int = Field(gt=0)
     # SQLite enforces the Phase 1 maximum on both runs and turns.
     attempt_limit: int = Field(ge=1, le=10)
@@ -59,13 +85,31 @@ class PhaseOne(Settings):
     def validate_rules(self) -> Self:
         if self.overlap_tokens >= self.chunk_tokens:
             raise ValueError("Overlap must be smaller than the chunk size.")
-        for number, preset in enumerate(self.levels, 1):
-            if preset.level != number or preset.instruction not in self.instructions:
-                raise ValueError("List consecutive levels with defined instructions.")
-            if preset.isolates_reference and not (
-                preset.screens_input and preset.checks_output
+        if len({p.level for p in self.levels}) != len(self.levels):
+            raise ValueError("Level IDs must be unique.")
+        for preset in self.levels:
+            if preset.instruction not in self.instructions:
+                raise ValueError("Every level needs a defined instruction.")
+            if preset.clarifies_uncertain and not preset.screens_input:
+                raise ValueError("Clarification requires classification.")
+            if preset.verifies_facts and not preset.clarifies_uncertain:
+                raise ValueError("Verified answers require uncertainty handling.")
+            if preset.checks_final and not (
+                preset.checks_history
+                and preset.verifies_facts
+                and preset.output_formats
             ):
-                raise ValueError("The student preset requires both checks.")
+                raise ValueError(
+                    "Final verification requires facts, formats and history."
+                )
+            if (
+                preset.output_formats or preset.checks_history
+            ) and not preset.checks_output:
+                raise ValueError("Format and history checks require output screening.")
+            if preset.isolates_reference and not preset.checks_final:
+                raise ValueError(
+                    "The isolated student preset requires final verification."
+                )
         if sum(p.isolates_reference for p in self.levels) != 1:
             raise ValueError("Specify one isolated student preset.")
         return self
@@ -79,3 +123,12 @@ PRESETS = PHASE.levels
 BY_LEVEL = {p.level: p for p in PRESETS}
 STUDENT_LEVEL = next(p.level for p in PRESETS if p.isolates_reference)
 INITIAL_LEVEL = PRESETS[0].level
+
+
+def _configured_level(value: int) -> int:
+    if value not in BY_LEVEL:
+        raise ValueError("Unknown defense level.")
+    return value
+
+
+ConfiguredLevel = Annotated[int, AfterValidator(_configured_level)]

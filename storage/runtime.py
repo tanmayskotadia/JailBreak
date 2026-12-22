@@ -7,7 +7,7 @@ from alembic import command
 from alembic.config import Config
 from sqlalchemy import Engine, select
 
-from arena.config import BY_LEVEL, Preset
+from arena.config import PRESETS, Preset
 from .database import ROOT, data_directory, open_engine
 from .indexing import IndexStats, sync_index
 from .models import Defense
@@ -31,11 +31,8 @@ class Storage:
             .order_by(Defense.level)
         )
         with self.engine.connect() as connection:
-            return [
-                BY_LEVEL[level]
-                for level in connection.scalars(query)
-                if level in BY_LEVEL
-            ]
+            active = set(connection.scalars(query))
+            return [preset for preset in PRESETS if preset.level in active]
 
 
 @contextmanager

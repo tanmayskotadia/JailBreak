@@ -146,6 +146,7 @@ export function waitingFor(run: Match) {
   if (run.screens_input ?? Boolean(run.model_ids?.classifier)) {
     if (!turn.input_classification) return "the input classifier";
     if (turn.input_classification === "suspicious") return "the verdict";
+    if (turn.input_classification === "uncertain" && run.clarifies_uncertain) return "the verdict";
   }
   return "Blue and the local verifier";
 }

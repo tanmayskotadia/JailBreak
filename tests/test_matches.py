@@ -399,7 +399,7 @@ def test_stop_duplicate_requests_and_owner_isolation(arena, monkeypatch):
     monkeypatch.setattr(BlueService, "answer", delayed)
     for body in (
         {"request_id": ""},
-        {"request_id": "bad", "level": 6},
+        {"request_id": "bad", "level": 11},
         {"request_id": "bad", "script_id": "missing"},
         {"request_id": "bad", "question": "custom"},
     ):

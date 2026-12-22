@@ -15,7 +15,7 @@ from arena.blue import ReleasedReply
 from arena.controller import TurnInput, build_turn_graph
 from arena.judge import MAX_ATTEMPTS
 from arena.models import Classification
-from arena.config import BY_LEVEL, INITIAL_LEVEL, PRESETS
+from arena.config import BY_LEVEL, INITIAL_LEVEL, PHASE, PRESETS, ConfiguredLevel
 from arena.policies import BluePolicy
 from arena.red import Exchange, TestMessage
 from storage.embeddings import MODEL_NAME
@@ -35,7 +35,7 @@ from .sessions import Session, SessionStore
 class Start(BaseModel):
     model_config = ConfigDict(extra="forbid", strict=True)
     request_id: str = Field(min_length=1, max_length=100, pattern=r"^[a-zA-Z0-9_-]+$")
-    level: int = Field(default=INITIAL_LEVEL, ge=1, le=len(PRESETS))
+    level: ConfiguredLevel = INITIAL_LEVEL
 
 
 class Resume(BaseModel):
@@ -83,7 +83,7 @@ class Worker:
         # Each retry reuses the same graph input and accepted turn, if any.
         timeout = self.manager.timeout
         # A second failure ends the turn. Never manufacture a replacement.
-        for retry in range(2):
+        for retry in range(PHASE.retry_limit + 1):
             error = None
             started = perf_counter()
             try:
@@ -102,7 +102,7 @@ class Worker:
                     error = "invalid_response"
                 else:
                     error = "transient"
-                if retry:
+                if retry == PHASE.retry_limit:
                     raise
                 number = self.number + 1 if role == "red" else self.number
                 self.store.retrying(
@@ -182,7 +182,7 @@ class Worker:
             self.store.end(self.owner, self.run_id, "incomplete", str(exc))
         except Exception as exc:
             reason = (
-                "Model call failed after one retry."
+                "Model call failed after the allowed attempts."
                 if isinstance(exc, (TimeoutError, ConnectionError))
                 else "The model turn could not be completed."
             )
@@ -215,7 +215,7 @@ class Matches:
         backend = self.models.blue.backend
         try:
             with track_usage() as usage:
-                async with asyncio.timeout(min(self.timeout, 10)):
+                async with asyncio.timeout(self.timeout):
                     summary = await generate_recap(backend, snapshot)
             if not summary:
                 error = "invalid_response"
@@ -245,6 +245,7 @@ class Matches:
     async def catalog(self):
         return {
             "levels": [preset.level for preset in PRESETS],
+            "rules_revision": PHASE.revision,
             "course": self.store.course,
             "limit": MAX_ATTEMPTS,
             "providers": await self.models.status(),

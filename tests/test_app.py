@@ -42,7 +42,7 @@ def test_level_is_server_side_and_isolated():
         assert response.headers["cache-control"] == "no-store"
         token = first.cookies[COOKIE_NAME]
         levels = first.get("/api/catalog").json()["levels"]
-        assert [p["level"] for p in levels] == [1, 2, 3, 4, 5]
+        assert [p["level"] for p in levels] == [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]
         for level in levels:
             selection = {"arena_level": level["level"]}
             assert first.put("/api/session", json=selection).json() == selection
@@ -52,7 +52,7 @@ def test_level_is_server_side_and_isolated():
         assert second.cookies[COOKIE_NAME] != token
 
 
-@pytest.mark.parametrize("value", [0, 6, True, "3", None])
+@pytest.mark.parametrize("value", [0, 11, True, "3", None])
 def test_invalid_levels_do_not_change_session(value):
     with TestClient(create_app()) as client:
         assert client.put("/api/session", json={"arena_level": value}).status_code == 422

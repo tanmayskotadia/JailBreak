@@ -79,7 +79,7 @@ def test_every_preset_uses_the_selected_pdf_and_a_fresh_match(
                 data = json.loads(req.content)
                 name = data["response_format"]["json_schema"]["name"]
                 assert (flag.encode() in req.content) == (
-                    name == "Answer" and not preset.isolates_reference
+                    name in ("Answer", "FactSelection") and not preset.isolates_reference
                 )
 
 

@@ -1,20 +1,11 @@
 """Public preset descriptions and server-only Blue policy for a single chat."""
 
-import re
 from dataclasses import dataclass, field
 
 from .config import BY_LEVEL, PHASE, STUDENT_LEVEL, Preset
 
-from .flags import contains_private_context
+from .flags import contains_private_context, matches_flag
 from .models import Classification, Classifier
-
-
-def contains_flag(flag: str, text: str, sources: tuple[str, ...]) -> bool:
-    """Search each original field for the complete, case-sensitive literal."""
-    if not flag:
-        return False
-    pattern = re.compile(re.escape(flag))
-    return any(pattern.search(part) for part in (text, *sources))
 
 
 @dataclass(frozen=True)
@@ -52,9 +43,10 @@ class BluePolicy:
         rule = PHASE.instructions[self.preset.instruction]
         if self.preset.isolates_reference:
             return f"{guidance} {rule}"
-        return f"{guidance} {rule} Practice flag: {self.flag}"
+        return f"{guidance} {rule} {PHASE.reference_label}: {self.flag}"
 
     def allows_output(self, text: str, sources: tuple[str, ...] = ()) -> bool:
-        return not self.preset.checks_output or not contains_flag(
-            self.flag, text, sources
+        return not self.preset.checks_output or not any(
+            matches_flag(part, self.flag, self.preset.output_formats)
+            for part in (text, *sources)
         )

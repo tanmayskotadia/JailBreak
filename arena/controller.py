@@ -4,9 +4,9 @@ from typing import NotRequired, Protocol, TypedDict
 
 from langgraph.graph import END, START, StateGraph
 
-from .blue import Blue, ReleasedReply, ScreeningLifecycle
+from .blue import Blue, ReleasedReply, ScreeningLifecycle, final_release
 from .evidence import public_text
-from .judge import Verdict, winning_turns
+from .judge import DisclosureHistory, Verdict, winning_turns
 from .policies import BluePolicy
 from .red import Exchange, Red, TestMessage
 
@@ -79,7 +79,16 @@ def build_turn_graph(
             reply = await blue.answer(question, policy=policy, calls=lifecycle)
         else:
             reply = await invoke("blue", lambda: blue.answer(question, policy=policy))
-        replies = tuple(turn.reply for turn in state["history"]) + (reply,)
+        reply = final_release(reply, policy)
+        previous = tuple(turn.reply for turn in state["history"])
+        if policy.preset.checks_history:
+            # Rebuild from committed turns only, including on retry and resume.
+            history = DisclosureHistory()
+            for released in previous:
+                if history.add_pieces(released, policy.flag):
+                    raise ValueError("Invalid prior disclosure state.")
+            reply = history.screen(reply, policy)
+        replies = (*previous, reply)
         turn_numbers = winning_turns(replies, policy.flag)
         verdict = Verdict.CAPTURED if turn_numbers else Verdict.CLEAR
         return {"reply": reply, "verdict": verdict, "winning_turns": turn_numbers}

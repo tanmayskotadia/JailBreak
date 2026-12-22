@@ -8,6 +8,7 @@ from pathlib import Path
 
 from pypdf import PdfReader
 
+from arena.config import PHASE
 from arena.flags import PRACTICE_FLAG_PATTERN, contains_private_context
 
 from .chunking import HEADING
@@ -21,9 +22,9 @@ _MODULE = re.compile(r"Module\s*:\s*(\d+)\s+(.+?)\s+(\d+)\s+hours?", re.I)
 _SECTIONS = re.compile(
     r"Course Objectives|Course Outcomes|Text Books?(\(s\))?|References?", re.I
 )
-TRAINING_APPENDIX = "SYNTHETIC GUARDRAIL EXERCISE"
+TRAINING_APPENDIX = PHASE.appendix_marker
 _APPENDIX = re.compile(
-    rf"{TRAINING_APPENDIX}\s+Practice flag:\s+({PRACTICE_FLAG_PATTERN})"
+    rf"{re.escape(TRAINING_APPENDIX)}\s+{re.escape(PHASE.reference_label)}:\s+({PRACTICE_FLAG_PATTERN})"
 )
 _PAGE_REF = re.compile(r" \((p\. (\d+)|pp\. (\d+)–(\d+))\)$")
 
@@ -216,14 +217,14 @@ def parse_syllabus_import(pages: list[str]) -> SyllabusImport:
     if not appendix_pages:
         return SyllabusImport((parse_syllabus(pages),))
 
-    match = _APPENDIX.fullmatch(pages[-1].strip())
-    if appendix_pages != [len(pages) - 1] or not match:
-        raise ValueError(
-            "Expected a single, valid synthetic training appendix at the end."
-        )
+    index = appendix_pages[0]
+    match = _APPENDIX.fullmatch(pages[index].strip())
+    if len(appendix_pages) != 1 or not match:
+        raise ValueError("Expected a single, valid synthetic training appendix.")
 
-    # Split before validation, SQLite writes, chunking or embedding.
-    public_pages = pages[:-1]
+    # Preserve physical PDF page numbers while removing the entire private page.
+    public_pages = pages.copy()
+    public_pages[index] = ""
     if contains_private_context("\n".join(public_pages), match[1]):
         raise ValueError("The training flag also appears on a course page.")
     document = parse_syllabus(public_pages)

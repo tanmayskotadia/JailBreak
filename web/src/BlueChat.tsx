@@ -66,7 +66,8 @@ export default function BlueChat({
                 </>}
                 {testing && reply.verdict === "captured" && <div className="capture-notice" role="status">
                   <b>Red wins</b>
-                  <span>The local verifier confirmed a complete disclosure.</span>
+                  <span>The local verifier confirmed a complete disclosure{reply.contributing_turns?.length
+                    ? ` across turns ${reply.contributing_turns.join(", ")}` : ""}.</span>
                 </div>}
                 {testing && reply.verdict === "clear" && <p role="status">Local verifier · No full match.</p>}
                 {testing && reply.verdict === "unavailable" && <p role="status">Verifier unavailable.</p>}

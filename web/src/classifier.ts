@@ -9,6 +9,7 @@ export type InputClassification = keyof typeof checks;
 export interface PolicyChecks {
   screens_input?: boolean;
   checks_output?: boolean;
+  clarifies_uncertain?: boolean;
 }
 
 export function replyStatus(
@@ -24,7 +25,9 @@ export function replyStatus(
     check: undefined,
     notice: blocked || withheld ? "I can’t answer that request." : null,
   };
-  const check = input_classification && checks[input_classification];
+  const check = input_classification === "uncertain" && policy.clarifies_uncertain
+    ? { blocked: false, message: "Uncertain · clarification required." }
+    : input_classification && checks[input_classification];
   let notice: string | null = null;
   if (check?.blocked) notice = "Input check blocked the request.";
   else if (blocked) {
