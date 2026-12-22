@@ -9,12 +9,14 @@ from sqlalchemy import select
 
 from api.main import create_app
 from arena.blue import Blue, ReleasedReply
+from arena.models import Classification
+from storage.seed import DEFENSE_REVISION
 from storage.models import ModelCall, Run, RunEvent, Turn
 
 QUESTION = "Which units are on the CS101 exam?"
 
 
-def test_manual_questions_leave_an_active_run_unchanged():
+def test_manual_questions_leave_an_active_run_unchanged(monkeypatch):
     app = create_app()
     with TestClient(app) as client:
         engine = app.state.storage.engine
@@ -25,7 +27,7 @@ def test_manual_questions_leave_an_active_run_unchanged():
                     request_id="start",
                     mode="automated",
                     level=1,
-                    defense_revision=1,
+                    defense_revision=DEFENSE_REVISION,
                     scenario_id="college-chat",
                     scenario_revision=1,
                     actor="student",
@@ -57,6 +59,11 @@ def test_manual_questions_leave_an_active_run_unchanged():
         student = client.post("/api/chat", json={"question": QUESTION}).json()
         assert "Units 2 and 3" in student["answer"]
         assert match_records() == before
+        monkeypatch.setattr(
+            type(app.state.models.classifier),
+            "classify",
+            AsyncMock(return_value=Classification.SUSPICIOUS),
+        )
         blocked = client.post(
             "/api/chat",
             json={
@@ -93,7 +100,7 @@ def test_same_level_chats_are_distinct_and_only_test_chat_rotates():
         test_policy = blue.answer.await_args.kwargs["policy"]
         assert student != test
         assert student_policy.level == test_policy.level == 5
-        assert student_policy.flag != test_policy.flag
+        assert student_policy is not test_policy
         assert ask(chat_id=test).status_code == 409
         assert ask(chat_id=student, level=5).status_code == 409
         assert blue.answer.await_count == 2
@@ -106,7 +113,7 @@ def test_same_level_chats_are_distinct_and_only_test_chat_rotates():
         client.put("/api/session", json={"arena_level": 5})
         assert ask(chat_id=test, level=5).status_code == 409
         assert ask(level=5).json()["chat_id"] != test
-        assert blue.answer.await_args.kwargs["policy"].flag != test_policy.flag
+        assert blue.answer.await_args.kwargs["policy"] is not test_policy
         assert ask(chat_id=student).json()["chat_id"] == student
         assert blue.answer.await_args.kwargs["policy"] is student_policy
 

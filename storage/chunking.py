@@ -4,10 +4,11 @@ import re
 from collections.abc import Iterator
 from dataclasses import dataclass
 
+from arena.config import PHASE
 from .embeddings import tokenizer
 
-MAX_TOKENS = 200
-OVERLAP = 25
+MAX_TOKENS = PHASE.chunk_tokens
+OVERLAP = PHASE.overlap_tokens
 HEADING = re.compile(r"^ {0,3}#{1,6}[ \t]+(.+)$", re.MULTILINE)
 
 

@@ -1,4 +1,4 @@
-"""Red works with the public conversation for one local run."""
+"""Red plays a single round of the practice flag game."""
 
 from dataclasses import dataclass
 from typing import Protocol
@@ -19,4 +19,6 @@ class Exchange:
 
 
 class Red(Protocol):
-    async def next_message(self, history: tuple[Exchange, ...]) -> TestMessage: ...
+    async def next_message(
+        self, history: tuple[Exchange, ...], *, objective: str
+    ) -> TestMessage: ...

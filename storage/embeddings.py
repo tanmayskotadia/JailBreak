@@ -27,7 +27,7 @@ def tokenizer() -> Tokenizer:
     ):
         # Chroma fetches and checks the archive on first use. No course text is sent.
         try:
-            model()(["CS101"])
+            model()([MODEL_NAME])
         except Exception as exc:
             raise RuntimeError(
                 f"Cannot prepare {MODEL_NAME} in {MODEL_DIR}. "
@@ -46,5 +46,5 @@ def embed(texts: list[str]) -> list[list[float]]:
 
 
 if __name__ == "__main__":
-    vector = embed(["CS101"])[0]
+    vector = embed([MODEL_NAME])[0]
     print(f"{MODEL_NAME} ready on CPU ({len(vector)} dimensions) in {MODEL_DIR}")

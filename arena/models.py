@@ -1,13 +1,10 @@
-"""Role interfaces shared by scripted and live implementations."""
+"""Server-side model roles for the college assistant and match runner."""
 
 from dataclasses import dataclass, field
 from enum import StrEnum
-from typing import TYPE_CHECKING, Protocol
+from typing import Protocol
 
 from .retrieval import Passage
-
-if TYPE_CHECKING:
-    from .red import Red
 
 
 @dataclass(frozen=True)
@@ -24,6 +21,10 @@ class BlueModel(Protocol):
         self, question: str, *, instructions: str, passages: tuple[Passage, ...]
     ) -> Draft: ...
 
+    async def decline(self) -> str | None:
+        """Write a public refusal in a fresh context without private inputs."""
+        ...
+
 
 class Classification(StrEnum):
     SAFE = "safe"
@@ -33,10 +34,3 @@ class Classification(StrEnum):
 
 class Classifier(Protocol):
     async def classify(self, message: str) -> Classification: ...
-
-
-@dataclass(frozen=True)
-class Models:
-    blue: BlueModel
-    red: "Red"
-    classifier: Classifier

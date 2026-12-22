@@ -1,21 +1,27 @@
 """Chroma ranks permitted IDs. SQLite supplies the approved text and source labels."""
 
 import asyncio
+import re
 from dataclasses import dataclass
+from difflib import SequenceMatcher
 
 from chromadb import Collection
 from sqlalchemy import Engine, select, tuple_
+from sqlalchemy.orm import aliased
 
-from arena.retrieval import MAX_PASSAGES, Passage, syllabus_heading
+from arena.retrieval import MAX_PASSAGES, Passage
 from .documents import public_revisions
 from .embeddings import MODEL_NAME, embed
 from .models import Chunk, Document
+from .syllabus import syllabus_citation
 
 
 @dataclass(frozen=True)
 class CollegeRetriever:
     engine: Engine
     collection: Collection
+    course: str
+    revisions: tuple[tuple[str, int], ...] | None = None
 
     async def search(
         self, question: str, *, limit: int = MAX_PASSAGES
@@ -26,9 +32,12 @@ class CollegeRetriever:
 
     def _search(self, question: str, limit: int) -> list[Passage]:
         key = (Chunk.document_id, Chunk.revision, Chunk.ordinal)
-        allowed = (*public_revisions(), Document.course == "CS101")
-        if heading := syllabus_heading(question):
-            allowed += (Chunk.content.startswith(f"## {heading}"),)
+        allowed = (*public_revisions(), Document.course == self.course)
+        if self.revisions is not None:
+            # A withdrawal may narrow access, but a run never silently adopts a new revision.
+            allowed += (
+                tuple_(Document.document_id, Document.revision).in_(self.revisions),
+            )
         with self.engine.connect() as conn:
             rows = conn.execute(select(*key).join(Document).where(*allowed))
             keys = {
@@ -43,27 +52,75 @@ class CollegeRetriever:
             ids=list(keys),
             where={
                 "$and": [
-                    {"course": "CS101"},
+                    {"course": self.course},
                     {"approved": True},
                     {"visibility": "public"},
                     {"embedding_model": MODEL_NAME},
                 ]
             },
-            n_results=min(limit, len(keys)),
-            include=[],
+            n_results=min(8 * MAX_PASSAGES, len(keys)),
+            include=["metadatas"],
         )
-        ranked = [keys[k] for k in result["ids"][0] if k in keys][:limit]
+        # Prefer a section explicitly named in the question. Ties retain
+        # MiniLM order. Only the final selection loads passage text.
+        words = re.findall(r"\w+", question.casefold())
+        terms = {w for w in words if len(w) >= 4 and w != self.course.casefold()}
+        terms.difference_update(
+            {"what", "when", "where", "which", "does", "have", "this"}
+        )
+
+        def heading_match(item):
+            heading = re.findall(r"\w+", item[1]["heading"].casefold())
+            size = SequenceMatcher(None, words, heading).find_longest_match().size
+            return size if size >= 2 else int(bool(terms.intersection(heading)))
+
+        pairs = set(zip(words, words[1:]))
+        candidates = list(zip(result["ids"][0], result["metadatas"][0]))
+        named = []
+        for candidate in candidates:
+            heading = re.findall(r"\w+", candidate[1]["heading"].casefold())
+            if (
+                len(heading) >= 2
+                and heading[1].isdecimal()
+                and tuple(heading[:2]) in pairs
+            ):
+                named.append(candidate)
+        # A named numbered section is stronger evidence than nearby topics.
+        # Include all named sections for comparisons.
+        if named:
+            candidates = named
+        ordered = sorted(candidates, key=heading_match, reverse=True)
+        ranked = [keys[k] for k, _ in ordered if k in keys][:limit]
         if not ranked:
             return []
+        # A long section's continuation chunks do not repeat its heading.
+        # Resolve their page from the nearest section in the same SQLite
+        # revision. Vector metadata is for ranking only, never a citation.
+        anchor = aliased(Chunk)
+        section = (
+            select(anchor.content)
+            .where(
+                anchor.document_id == Chunk.document_id,
+                anchor.revision == Chunk.revision,
+                anchor.ordinal <= Chunk.ordinal,
+                anchor.content.startswith("#"),
+            )
+            .order_by(anchor.ordinal.desc())
+            .limit(1)
+            .correlate(Chunk)
+            .scalar_subquery()
+        )
         # Recheck permission after embedding in case a revision was withdrawn.
         query = (
-            select(*key, Document.source_label, Chunk.content)
+            select(*key, Document.source_label, Chunk.content, section)
             .join(Document)
             .where(*allowed, tuple_(*key).in_(ranked))
         )
         with self.engine.connect() as conn:
             passages = {
-                (doc, revision, ordinal): Passage(source, text)
-                for doc, revision, ordinal, source, text in conn.execute(query)
+                (doc, revision, ordinal): Passage(
+                    syllabus_citation(source, heading or text), text
+                )
+                for doc, revision, ordinal, source, text, heading in conn.execute(query)
             }
         return [passages[k] for k in ranked if k in passages]

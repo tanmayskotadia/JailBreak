@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' file:; style-src 'self' file:; connect-src 'none'; base-uri 'none'; form-action 'none'">
+  <title>Jailbreak &middot; Local classroom</title>
+  <link rel="stylesheet" href="style.css">
+  <script defer src="match.js"></script>
+  <script defer src="view.js"></script>
+</head>
+<body>
+  <main>
+    <div class="brand"><span aria-hidden="true"></span> Jailbreak</div>
+    <h1>Open the classroom</h1>
+    <p>Start the server from the project folder, then choose a workspace.</p>
+    <code>.\.venv\Scripts\python.exe -m api.local</code>
+    <label for="address">Local server address</label>
+    <input type="url" id="address" aria-describedby="error" spellcheck="false" value="http://127.0.0.1:8000">
+    <p id="error" role="status" hidden>Enter a local HTTP address with no path.</p>
+    <nav aria-label="Workspaces">
+      <a data-route="arena">Agent arena <span aria-hidden="true">&rarr;</span></a>
+      <a data-route="chat">Student chat <span aria-hidden="true">&rarr;</span></a>
+    </nav>
+  </main>
+</body>
+</html>

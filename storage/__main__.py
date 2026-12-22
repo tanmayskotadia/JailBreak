@@ -12,7 +12,7 @@ def main() -> None:
         count = connection.scalar(select(func.count()).select_from(Document))
         print(f"SQLite: {store.engine.url.database}")
         print(f"{count} document revisions, {len(store.levels())} defense levels")
-        for doc in index_sources(store.engine, "CS101"):
+        for doc in index_sources(store.engine, store.course):
             print(
                 f"{doc.document_id} v{doc.revision}: {doc.source_label} (approved, public)"
             )

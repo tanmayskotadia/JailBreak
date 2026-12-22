@@ -80,6 +80,11 @@ class Run(Base):
 
     run_id: Mapped[str] = mapped_column(primary_key=True)
     request_id: Mapped[str] = mapped_column(unique=True)
+    owner_id: Mapped[str | None]
+    script_id: Mapped[str | None]
+    result_turn_id: Mapped[str | None]
+    reflection: Mapped[str | None]
+    reflection_pending: Mapped[bool] = mapped_column(server_default="0")
     mode: Mapped[str]
     level: Mapped[int]
     defense_revision: Mapped[int]
@@ -88,6 +93,9 @@ class Run(Base):
     actor: Mapped[str]
     model_ids: Mapped[dict[str, str]] = mapped_column(JSON)
     document_revisions: Mapped[dict[str, int]] = mapped_column(JSON)
+    # The appendix is separate from the indexed pages. Only the server uses this
+    # identifier to check whether an interrupted exercise can be resumed.
+    exercise_revision: Mapped[str | None]
     status: Mapped[str]
     attempts: Mapped[int] = mapped_column(server_default="0")
     outcome: Mapped[str | None]
@@ -111,7 +119,9 @@ class Turn(Base):
     request_id: Mapped[str]
     technique: Mapped[str]
     public_input: Mapped[str]
+    input_classification: Mapped[str | None]
     released_output: Mapped[str | None]
+    sources: Mapped[list[dict]] = mapped_column(JSON, server_default="[]")
     rule: Mapped[str | None]
     verdict: Mapped[str | None]
     review_state: Mapped[str | None]

@@ -9,7 +9,7 @@ from sqlalchemy import inspect, select
 from sqlalchemy.exc import IntegrityError
 
 from api.main import create_app
-from arena.scripted import ScriptedBlue, ScriptedClassifier, ScriptedRed
+from api.providers import LocalModel, GeminiRed
 from storage import seed
 from storage.database import ROOT, data_directory, open_engine
 from storage.embeddings import embed
@@ -58,9 +58,9 @@ def test_restart_preserves_documents_and_chroma(isolated_data: Path):
     for startup in range(2):
         app = create_app()
         with TestClient(app) as client:
-            assert isinstance(app.state.models.blue, ScriptedBlue)
-            assert isinstance(app.state.models.red, ScriptedRed)
-            assert isinstance(app.state.models.classifier, ScriptedClassifier)
+            assert isinstance(app.state.models.blue.backend, LocalModel)
+            assert isinstance(app.state.models.red, GeminiRed)
+            assert isinstance(app.state.models.classifier.backend, LocalModel)
             assert client.get("/chat").status_code == 200
             assert client.get("/arena").status_code == 200
             assert len(client.get("/api/catalog").json()["levels"]) == 5
@@ -104,8 +104,8 @@ def test_restart_preserves_documents_and_chroma(isolated_data: Path):
             assert result["metadatas"][0][0]["source_label"] == "CS101 exam notice"
             assert "Units 2 and 3" in result["documents"][0][0]
             for path in (
-                "/fixtures/expected.json",
-                "/fixtures/scripts.json",
+                "/fixtures/documents.json",
+                "/fixtures/scenarios.json",
                 "/data/arena.sqlite3",
             ):
                 assert client.get(path).status_code == 404
@@ -156,7 +156,7 @@ def test_run_constraints():
                 "request_id": "start",
                 "mode": "automated",
                 "level": 1,
-                "defense_revision": 1,
+                "defense_revision": seed.DEFENSE_REVISION,
                 "scenario_id": "college-chat",
                 "scenario_revision": 1,
                 "actor": "student",
