@@ -83,6 +83,7 @@ def test_recap_respects_earlier_review_decision(finished):
     [
         {"status": "running"},
         {"status": "pending"},
+        {"outcome": None},
         {"outcome": "private text"},
         {"result_turn_id": None},
     ],

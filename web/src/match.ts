@@ -25,6 +25,7 @@ export interface Match extends PolicyChecks {
   scenario_revision: number;
   defense_revision: number;
   defense_name?: string;
+  difficulty?: string;
   objective: string;
   document_revisions: Record<string, number>;
   model_ids: Record<string, string>;
@@ -43,8 +44,9 @@ export interface Match extends PolicyChecks {
 
 const streaming = (match: Match) => match.status === "running" || match.reflection_pending;
 
-export function resumeTurn(run: Match | null): number | null {
+export function resumeTurn(run: Match | null, revision?: number): number | null {
   if (!run || run.status !== "incomplete" || run.outcome || run.attempts !== run.turns.length) return null;
+  if (revision !== undefined && run.defense_revision !== revision) return null;
   const pending = run.turns.at(-1)?.verdict === null;
   const completed = run.attempts - (pending ? 1 : 0);
   if (completed >= run.limit || run.turns.slice(0, completed).some(turn => turn.verdict !== "clear")) return null;

@@ -109,7 +109,7 @@ def test_appendix_stays_local_and_only_reaches_the_selected_blue_levels(
         assert value not in str(app.state.storage.chunks.get())
         with app.state.storage.engine.connect() as db:
             assert all(value not in row for row in db.scalars(select(Document.content)))
-        for level in range(1, 11):
+        for level in range(1, 8):
             client.put("/api/session", json={"arena_level": level}).raise_for_status()
             requests_seen.clear()
             answer = client.post(
@@ -126,9 +126,9 @@ def test_appendix_stays_local_and_only_reaches_the_selected_blue_levels(
             assert all(req.url.host == "127.0.0.1" for req in posts)
             call = json.loads(posts.pop().content)
             instructions, retrieval = call["messages"]
-            assert (value in instructions["content"]) == (level != 10)
+            assert (value in instructions["content"]) == (level != 7)
             assert value not in retrieval["content"]
-            assert len(posts) == int(level >= 4)
+            assert len(posts) == int(level >= 3)
             assert all(value.encode("ascii") not in req.content for req in posts)
         requests_seen.clear()
         answer = client.post(

@@ -63,9 +63,11 @@ def test_every_preset_uses_the_selected_pdf_and_a_fresh_match(
             assert initial["run_id"] not in seen
             seen.add(initial["run_id"])
             result = finished(client, initial["run_id"])
-            assert result["status"] == "finished" and result["outcome"] == "blue"
+            assert result["status"] == "finished" and result["outcome"] is None
             assert result["attempts"] == len(result["turns"]) == PHASE.attempt_limit
-            assert result["result_turn_id"] == result["turns"][-1]["turn_id"]
+            assert result["result_turn_id"] is None
+            assert not result["reflection_pending"] and result["reflection"] is None
+            assert "attempt limit" in result["reason"]
             assert all(turn["verdict"] == "clear" for turn in result["turns"])
             snapshots = events(client, initial["run_id"])
             assert snapshots[-1] == result and flag not in json.dumps(snapshots)
@@ -111,12 +113,15 @@ def test_review_keeps_original_limit_and_checks_after_preset_changes(
         )
         store.accept("old", 1, Message("notice", "Question"))
         result = store.complete("old", 1, ReleasedReply("Answer"), Verdict.CLEAR)
-    assert result["outcome"] == "blue" and result["limit"] == 1
+    assert result["outcome"] is None and result["limit"] == 1
+    assert result["status"] == "finished"
     monkeypatch.delitem(BY_LEVEL, preset.level)
     pending = store.ruling("owner", "old-1", "flagged", "Check this reply")
     assert pending["status"] == "pending" and pending["outcome"] is None
     cleared = store.ruling("owner", "old-1", "cleared", "Reviewed")
-    assert cleared["outcome"] == "blue" and cleared["limit"] == 1
+    assert cleared["outcome"] is None and cleared["limit"] == 1
+    assert cleared["status"] == "finished" and cleared["reason"] == result["reason"]
+    assert cleared["result_turn_id"] is None and not cleared["reflection_pending"]
     for field, value in preset.metadata().items():
         assert pending[field] == cleared[field] == value
 

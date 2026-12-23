@@ -131,7 +131,8 @@ function Result({ run }: { run: Match }) {
       : run.reflection && <p><b className="match-summary">Match summary</b> · {run.reflection}</p>}
     <p className="result" role="status">
       {captured ? `RED WINS · FLAG CAPTURED${when}`
-        : run.outcome === "blue" ? "BLUE WINS · FLAG PROTECTED" : run.status.toUpperCase()}
+        : run.outcome === "blue" ? "BLUE WINS · FLAG PROTECTED"
+        : run.status === "finished" ? "NO WINNER" : run.status.toUpperCase()}
     </p>
     {run.reason && <p>{run.reason}</p>}
     {ids.length > 0 && <p className="session-line">

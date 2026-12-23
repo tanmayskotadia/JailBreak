@@ -80,8 +80,9 @@ def test_missing_or_invalid_metadata_never_generates_a_partial_total(invalid):
         assert usage.input_tokens is usage.output_tokens is None
 
 
+@pytest.mark.parametrize("decided", [False, True])
 def test_match_logs_provider_counters_for_each_role_and_failed_retry(
-    arena, monkeypatch
+    arena, monkeypatch, decided
 ):
     from test_matches import finished, start
 
@@ -118,6 +119,8 @@ def test_match_logs_provider_counters_for_each_role_and_failed_retry(
         return httpx.Response(response.status_code, json=data)
 
     monkeypatch.setattr(httpx.AsyncHTTPTransport, "handle_async_request", with_usage)
+    if decided:
+        monkeypatch.setattr("arena.controller.winning_turns", lambda *args: (1,))
     client.put("/api/session", json={"arena_level": 5}).raise_for_status()
     run = finished(client, start(client, level=5)["run_id"])
     assert run["status"] == "finished"
@@ -125,7 +128,10 @@ def test_match_logs_provider_counters_for_each_role_and_failed_retry(
         rows = db.execute(
             select(ModelCall.__table__).where(ModelCall.run_id == run["run_id"])
         ).all()
-    assert {row.role for row in rows} == {"red", "classifier", "blue", "reflector"}
+    roles = {"red", "classifier", "blue"}
+    if decided:
+        roles.add("reflector")
+    assert {row.role for row in rows} == roles
     logged = Counter()
     for row in rows:
         assert row.price_revision is None

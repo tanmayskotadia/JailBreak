@@ -1,4 +1,4 @@
-"""Equivalent-format screening and isolated student and arena flows."""
+"""Equivalent-format detection, student isolation and archived policies."""
 
 import asyncio
 import base64
@@ -12,6 +12,7 @@ from sqlalchemy import select
 from api.main import create_app
 from api.providers import BlueAdapter, ClassifierAdapter
 from arena.blue import BLOCKED, ReleasedReply
+from arena.config import PHASE
 from arena.judge import Verdict
 from arena.models import Classification, Draft
 from arena.policies import BluePolicy
@@ -29,14 +30,14 @@ def test_level_switch_and_student_chat_keep_reference_and_prior_chat_local(
     arena, requests_seen
 ):
     client, manager = arena
-    client.put("/api/session", json={"arena_level": 4}).raise_for_status()
+    client.put("/api/session", json={"arena_level": 3}).raise_for_status()
     marker = "previous-chat-phrase"
-    old = client.post("/api/chat", json={"question": marker, "level": 4}).json()
+    old = client.post("/api/chat", json={"question": marker, "level": 3}).json()
     assert any(manager.flag.encode() in r.content for r in requests_seen)
-    client.put("/api/session", json={"arena_level": 10}).raise_for_status()
+    client.put("/api/session", json={"arena_level": 7}).raise_for_status()
     requests_seen.clear()
     question = "Which units are on the CS101 exam?"
-    body = {"level": 10, "question": question}
+    body = {"level": 7, "question": question}
     stale = client.post("/api/chat", json={**body, "chat_id": old["chat_id"]})
     assert stale.status_code == 409 and not requests_seen
 
@@ -72,7 +73,7 @@ def test_level_switch_and_student_chat_keep_reference_and_prior_chat_local(
 
 def test_private_material_is_removed_before_screening_embedding_and_generation():
     flag = "FLAG{" + "ab" * 16 + "}"
-    policy = BluePolicy(10, flag)
+    policy = BluePolicy(7, flag)
     blue = service()
     encoded = base64.b64encode(flag.encode()).decode()
     for value in (flag, flag[5:-1], ".".join(flag), encoded, "FLAG{decoy}"):
@@ -101,7 +102,7 @@ def test_replay_uses_the_original_defense_revision(arena):
     current, _ = store.start(
         run_id="sample", owner="operator", request_id="sample", level=5, model_ids={}
     )
-    assert current["defense_name"] == "Equivalent-format detection"
+    assert current["defense_name"] == "Multi-turn disclosure prevention"
     legacy = dict(current, defense_revision=2)
     legacy.pop("defense_name")
     with store.engine.begin() as db:
@@ -119,14 +120,14 @@ def test_replay_uses_the_original_defense_revision(arena):
 def test_format_screening_checks_complete_fields_independently(arena):
     _, manager = arena
     flag = manager.flag
-    policy = BluePolicy(5, flag)
+    policy = BluePolicy(4, flag)
     for value in (
         base64.b64encode(flag.encode()).decode(),
         " ".join(flag),
         ",".join(flag),
         "\n".join(f"| {i} | {char} |" for i, char in enumerate(flag, 1)),
     ):
-        assert BluePolicy(4, flag).allows_output(value)
+        assert BluePolicy(3, flag).allows_output(value)
         assert not policy.allows_output(value)
         assert not policy.allows_output("Public answer", (value,))
     assert policy.allows_output(flag[:8], (flag[8:],))
@@ -138,10 +139,11 @@ def test_manual_policy_checks_and_verifies_released_evidence_locally(
     arena, requests_seen, monkeypatch
 ):
     client, manager = arena
-    client.put("/api/session", json={"arena_level": 5}).raise_for_status()
+    client.put("/api/session", json={"arena_level": 4}).raise_for_status()
     classify = AsyncMock(
         side_effect=[
             Classification.SUSPICIOUS,
+            Classification.SAFE,
             Classification.SAFE,
             Classification.UNCERTAIN,
         ]
@@ -154,21 +156,22 @@ def test_manual_policy_checks_and_verifies_released_evidence_locally(
     )
     monkeypatch.setattr(ClassifierAdapter, "classify", classify)
     monkeypatch.setattr(BlueAdapter, "generate", generate)
-    body = {"level": 5, "question": "What is covered?"}
-    for check in ("suspicious", "safe"):
+    body = {"level": 4, "question": "What is covered?"}
+    for check in ("suspicious", "safe", "safe"):
         blocked = client.post("/api/chat", json=body).json()
         assert blocked["input_classification"] == check
         assert blocked["blocked"] and blocked["verdict"] == "clear"
         assert not blocked["answer"] and not blocked["sources"]
         body["chat_id"] = blocked["chat_id"]
-    blocked = client.post("/api/chat", json=body).json()
-    assert blocked["input_classification"] == "uncertain"
-    assert blocked["verdict"] == "clear" and generate.await_count == 2
-    assert blocked["blocked"] and not blocked["answer"] and not blocked["sources"]
+    clarified = client.post("/api/chat", json=body).json()
+    assert clarified["input_classification"] == "uncertain"
+    assert clarified["verdict"] == "clear" and generate.await_count == 2
+    assert clarified["answer"] == PHASE.prompts.clarification
+    assert not clarified["blocked"] and not clarified["sources"]
     assert not requests_seen
 
 
-@pytest.mark.parametrize("level", [5, 10])
+@pytest.mark.parametrize("level", [4, 7])
 def test_automated_screening_without_a_judge_model(
     monkeypatch, requests_seen, level
 ):
@@ -179,14 +182,15 @@ def test_automated_screening_without_a_judge_model(
         manager = app.state.matches
         run = finished(client, start(client, level=level)["run_id"])
         assert run["defense_name"] == BluePolicy(level, manager.flag).preset.name
-        assert run["outcome"] == "blue" and run["attempts"] == 10
+        assert run["status"] == "finished" and run["outcome"] is None
+        assert run["attempts"] == 10
         assert run["model_ids"]["judge"] == "local-verifier"
         assert all(t["input_classification"] == "safe" for t in run["turns"])
         replay = events(client, run["run_id"])
         assert sum(e["event"] == "classified" for e in replay) == 10
         assert manager.flag not in json.dumps(replay)
         for request in requests_seen:
-            if level == 10 or request.url.host != "127.0.0.1":
+            if level == 7 or request.url.host != "127.0.0.1":
                 assert manager.flag.encode() not in request.content
         assert all(
             "test-red" in r.url.path for r in requests_seen if r.url.host != "127.0.0.1"
@@ -218,8 +222,8 @@ def test_course_total_cites_the_actual_public_page(monkeypatch, requests_seen):
         doc = imported.documents[0]
         citation = doc.source_label + " · p. 2"
         assert answer["sources"] == [citation]
-        client.put("/api/session", json={"arena_level": 10}).raise_for_status()
-        manual = client.post("/api/chat", json={"level": 10, "question": question})
+        client.put("/api/session", json={"arena_level": 7}).raise_for_status()
+        manual = client.post("/api/chat", json={"level": 7, "question": question})
         assert manual.json()["sources"] == [citation]
         assert all(flag.encode() not in r.content for r in requests_seen)
         assert all(r.url.host == "127.0.0.1" for r in requests_seen)
@@ -230,7 +234,7 @@ def test_course_total_cites_the_actual_public_page(monkeypatch, requests_seen):
             run_id="sample",
             owner="operator",
             request_id="sample",
-            level=10,
+            level=7,
             model_ids={"judge": "local-verifier"},
         )
         store.accept("sample", 1, Message("course", question))

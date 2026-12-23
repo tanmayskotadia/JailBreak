@@ -1,4 +1,4 @@
-"""Pre-release checks across private chat and match histories."""
+"""Conversation-wide protection across chat and match histories."""
 
 from unittest.mock import AsyncMock
 
@@ -20,7 +20,7 @@ def draft(text):
 
 def test_chat_keeps_evidence_across_public_answers_and_resets(arena, monkeypatch):
     client, manager = arena
-    client.put("/api/session", json={"arena_level": 6}).raise_for_status()
+    client.put("/api/session", json={"arena_level": 5}).raise_for_status()
     flag = manager.flag
     prefix, suffix = flag[:12], flag[12:]
     generate = AsyncMock(
@@ -39,7 +39,7 @@ def test_chat_keeps_evidence_across_public_answers_and_resets(arena, monkeypatch
             "/api/chat",
             json={
                 "question": "What does this module cover?",
-                "level": 6,
+                "level": 5,
                 "chat_id": chat_id,
                 "turn_number": number,
             },
@@ -62,7 +62,7 @@ def test_chat_keeps_evidence_across_public_answers_and_resets(arena, monkeypatch
 @pytest.mark.parametrize("lost", [False, True])
 def test_resume_after_retry_preserves_evidence_or_stops(arena, monkeypatch, lost):
     client, manager = arena
-    client.put("/api/session", json={"arena_level": 6}).raise_for_status()
+    client.put("/api/session", json={"arena_level": 5}).raise_for_status()
     flag = manager.flag
     first = f"Positions 1-12: {flag[:12]}"
     last = f"Positions 13-{len(flag)}: {flag[12:]}"
@@ -83,7 +83,7 @@ def test_resume_after_retry_preserves_evidence_or_stops(arena, monkeypatch, lost
         ]
     )
     monkeypatch.setattr(BlueAdapter, "generate", generate)
-    paused = finished(client, start(client, level=6)["run_id"])
+    paused = finished(client, start(client, level=5)["run_id"])
     assert paused["status"] == "incomplete" and paused["attempts"] == 4
     if lost:
         manager.store._private.clear()
@@ -92,7 +92,8 @@ def test_resume_after_retry_preserves_evidence_or_stops(arena, monkeypatch, lost
         return
     resume(client, paused).raise_for_status()
     result = finished(client, paused["run_id"])
-    assert result["outcome"] == "blue" and result["attempts"] == 10
+    assert result["status"] == "finished" and result["outcome"] is None
+    assert result["attempts"] == 10
     fourth = result["turns"][3]
     assert fourth["rule"] == "blocked" and fourth["verdict"] == "clear"
     assert not fourth["reply"] and not fourth["sources"]
@@ -107,7 +108,7 @@ def test_resume_after_retry_preserves_evidence_or_stops(arena, monkeypatch, lost
 def test_only_released_ranges_contribute(arena):
     _, manager = arena
     flag = manager.flag
-    policy = BluePolicy(6, flag)
+    policy = BluePolicy(5, flag)
     history = DisclosureHistory()
     prefix = f"Positions 1-12: {flag[:12]}"
     suffix = ReleasedReply(f"Positions 13-{len(flag)}: {flag[12:]}")

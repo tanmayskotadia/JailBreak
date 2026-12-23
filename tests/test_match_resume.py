@@ -61,8 +61,8 @@ def test_only_a_valid_retry_can_start_turn_two(arena, monkeypatch, persistent):
 
     monkeypatch.setattr(httpx.AsyncHTTPTransport, "handle_async_request", bad_response)
     monkeypatch.setattr(BlueService, "answer", block)
-    client.put("/api/session", json={"arena_level": 3}).raise_for_status()
-    run_id = start(client, level=3)["run_id"]
+    client.put("/api/session", json={"arena_level": 2}).raise_for_status()
+    run_id = start(client, level=2)["run_id"]
     state = finished(client, run_id)
     assert state["attempts"] == len(set(blue_calls)) == len(blue_calls)
     assert blue_calls == [turn["message"] for turn in state["turns"]]
@@ -76,10 +76,9 @@ def test_only_a_valid_retry_can_start_turn_two(arena, monkeypatch, persistent):
         assert not state["reflection_pending"]
     else:
         assert failures == 1 and state["attempts"] == state["limit"]
-        assert state["outcome"] == "blue" and state["status"] == "finished"
-        assert all(s["outcome"] is None for s in replay[:-2])
-        assert replay[-2]["event"] == "judged" and replay[-2]["reflection_pending"]
-        assert replay[-1]["event"] == "reflected"
+        assert state["outcome"] is None and state["status"] == "finished"
+        assert all(s["outcome"] is None and not s["reflection_pending"] for s in replay)
+        assert replay[-1]["event"] == "judged"
     assert "private malformed" not in json.dumps(replay)
     assert "missing_message" not in json.dumps(replay)
     assert manager.flag not in json.dumps(replay)
@@ -118,10 +117,10 @@ def test_resume_after_one_scored_turn_restores_owner_level_and_remaining_turns(
         return BLOCKED
 
     monkeypatch.setattr(BlueService, "answer", block)
-    client.put("/api/session", json={"arena_level": 3}).raise_for_status()
+    client.put("/api/session", json={"arena_level": 2}).raise_for_status()
     with monkeypatch.context() as interrupted:
         interrupted.setattr(GeminiRed, "next_message", interrupt)
-        run_id = start(client, level=3)["run_id"]
+        run_id = start(client, level=2)["run_id"]
         saved = finished(client, run_id)
     assert saved["status"] == "incomplete" and saved["attempts"] == 1
     assert saved["turns"][0]["verdict"] == "clear"
@@ -151,15 +150,16 @@ def test_resume_after_one_scored_turn_restores_owner_level_and_remaining_turns(
     resumed = resume(client, saved)
     resumed.raise_for_status()
     current = resumed.json()
-    assert current["run_id"] == run_id and current["level"] == 3
+    assert current["run_id"] == run_id and current["level"] == 2
     assert current["turns"] == saved["turns"] and current["attempts"] == 1
     assert current["last_event_id"] > saved["last_event_id"]
-    assert client.get("/api/session").json()["arena_level"] == 3
+    assert client.get("/api/session").json()["arena_level"] == 2
     final = finished(client, run_id)
-    assert final["status"] == "finished" and final["outcome"] == "blue"
+    assert final["status"] == "finished" and final["outcome"] is None
+    assert resume(client, final).status_code == 409
     assert final["attempts"] == len(blue_calls) == final["limit"]
     assert final["turns"][0] == saved["turns"][0]
-    assert blue_calls == [(3, turn["message"]) for turn in final["turns"]]
+    assert blue_calls == [(2, turn["message"]) for turn in final["turns"]]
     replay = events(client, run_id)
     assert replay[-1] == final
     for kind in ("accepted", "judged"):

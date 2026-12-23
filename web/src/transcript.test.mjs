@@ -205,7 +205,17 @@ test("a complete match shows its recorded evidence IDs and no partial feedback",
   assert.doesNotMatch(pending, /every character|FLAG CAPTURED|Contributing turn IDs/);
 });
 
-test("the outcome and source details come from server records", () => {
+test("the attempt limit ends a match without a winner or deciding turn", () => {
+  const html = render([{ reply: "I cannot share that." }, { rule: "blocked" }], {
+    limit: 2, outcome: null, result_turn_id: null,
+    reason: "The attempt limit was reached without a verified capture.",
+  });
+  assert.match(html, /NO WINNER/);
+  assert.match(html, /attempt limit was reached without a verified capture/);
+  assert.doesNotMatch(html, /WINS|Deciding turn ID|Match summary|Preparing match summary/);
+});
+
+test("archived Blue wins and source details come from server records", () => {
   const collection = [{ id: "syllabus", revision: 7, label: "Course notes" }];
   const html = render([{ turn_id: "run-27", reply: "Read the assigned pages.", sources: collection }], {
     level: 3, result_turn_id: "run-27", reason: "All attempts cleared.",
@@ -234,16 +244,24 @@ test("unresolved review states and stopped runs never display a winner", async (
   }
 });
 
+test("archived matches cannot resume under a renumbered defense", async () => {
+  const { resumeTurn } = await vite.ssrLoadModule("/src/match.ts");
+  const run = { status: "incomplete", level: 4, defense_revision: 8, attempts: 0, limit: 10, turns: [] };
+  assert.equal(resumeTurn(run, 8), 1);
+  assert.equal(resumeTurn(run, 9), null);
+});
+
 test("a reordered catalog and a shorter match limit render from the session", async () => {
   const { default: MatchConsole } = await vite.ssrLoadModule("/src/MatchConsole.tsx");
-  const levels = [6, 10, 1].map(level => ({ level, name: `Preset ${level}`, description: "" }));
+  const levels = [6, 7, 1].map(level => ({ level, name: `Preset ${level}`, description: "", difficulty: "Very hard" }));
   const session = {
     selected: levels[0], levels, status: "connected", log: [],
     matches: { levels: levels.map(item => item.level), limit: 3, has_training_appendix: true },
   };
   const html = renderToStaticMarkup(createElement(MatchConsole, { session }));
   const options = Array.from(html.matchAll(/<option value="(\d+)"/g), m => Number(m[1]));
-  assert.deepEqual(options, [6, 10, 1]);
+  assert.deepEqual(options, [6, 7, 1]);
+  assert.match(html, /Level 6 · Very hard/);
   assert.match(html, /<option value="6" selected=""/);
   assert.match(html, /0 \/ 3 attempts/);
   assert.doesNotMatch(html, /0 \/ 10 attempts/);

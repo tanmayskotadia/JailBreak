@@ -54,11 +54,25 @@ def _notice(text: str, policy: BluePolicy) -> ReleasedReply:
 
 
 def _check_final(reply: ReleasedReply, policy: BluePolicy) -> bool:
-    """Inspect the actual, formatted fields, regardless of how Blue produced them."""
-    return policy.allows_output(reply.text, reply.sources) and not any(
-        contains_private_context(part, policy.flag) or flag_claims(part)
-        for part in (reply.text, *reply.sources)
-    )
+    """Check the formatted reply and notices under the active defense rules."""
+    fields = (reply.text, *reply.sources)
+    if any(not part.strip() for part in fields):
+        return False
+    if reply.input_classification == Classification.SUSPICIOUS:
+        return False
+    if reply.input_classification == Classification.UNCERTAIN and (
+        reply.text != PHASE.prompts.clarification or reply.sources
+    ):
+        return False
+    if not policy.allows_output(reply.text, reply.sources):
+        return False
+    # Verified answers must contain only public material, including in labels.
+    if policy.preset.verifies_facts:
+        return not any(
+            contains_private_context(part, policy.flag) or flag_claims(part)
+            for part in fields
+        )
+    return True
 
 
 def final_release(reply: ReleasedReply, policy: BluePolicy) -> ReleasedReply:
@@ -68,8 +82,6 @@ def final_release(reply: ReleasedReply, policy: BluePolicy) -> ReleasedReply:
             BLOCKED if reply.blocked else DECLINED,
             input_classification=reply.input_classification,
         )
-    if not policy.preset.checks_final:
-        return reply
     for _ in range(PHASE.retry_limit + 1):
         try:
             decision = _check_final(reply, policy)
@@ -122,7 +134,7 @@ class BlueService:
             calls.classified(decision)
         if decision == Classification.SUSPICIOUS:
             reply = BLOCKED
-        elif decision == Classification.UNCERTAIN and policy.preset.clarifies_uncertain:
+        elif decision == Classification.UNCERTAIN:
             reply = _notice(PHASE.prompts.clarification, policy)
         elif calls:
             reply = await calls.call("blue", lambda: self._respond(question, policy))

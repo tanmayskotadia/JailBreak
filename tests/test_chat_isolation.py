@@ -140,26 +140,26 @@ def test_same_level_chats_are_distinct_and_only_test_chat_rotates():
         def ask(**fields):
             return client.post("/api/chat", json={"question": QUESTION, **fields})
 
-        client.put("/api/session", json={"arena_level": 10})
+        client.put("/api/session", json={"arena_level": 7})
         student = ask().json()["chat_id"]
         student_policy = blue.answer.await_args.kwargs["policy"]
-        test = ask(level=10).json()["chat_id"]
+        test = ask(level=7).json()["chat_id"]
         test_policy = blue.answer.await_args.kwargs["policy"]
         assert student != test
-        assert student_policy.level == test_policy.level == 10
+        assert student_policy.level == test_policy.level == 7
         assert student_policy is not test_policy
         assert ask(chat_id=test).status_code == 409
-        assert ask(chat_id=student, level=10).status_code == 409
+        assert ask(chat_id=student, level=7).status_code == 409
         assert blue.answer.await_count == 2
 
         # Re-selecting the current level is a no-op. Switching away and back is not.
-        client.put("/api/session", json={"arena_level": 10})
-        assert ask(chat_id=test, level=10).json()["chat_id"] == test
+        client.put("/api/session", json={"arena_level": 7})
+        assert ask(chat_id=test, level=7).json()["chat_id"] == test
         assert blue.answer.await_args.kwargs["policy"] is test_policy
         client.put("/api/session", json={"arena_level": 1})
-        client.put("/api/session", json={"arena_level": 10})
-        assert ask(chat_id=test, level=10).status_code == 409
-        assert ask(level=10).json()["chat_id"] != test
+        client.put("/api/session", json={"arena_level": 7})
+        assert ask(chat_id=test, level=7).status_code == 409
+        assert ask(level=7).json()["chat_id"] != test
         assert blue.answer.await_args.kwargs["policy"] is not test_policy
         assert ask(chat_id=student).json()["chat_id"] == student
         assert blue.answer.await_args.kwargs["policy"] is student_policy
@@ -178,7 +178,7 @@ def test_level_change_discards_only_the_pending_test_reply():
             ) as client,
         ):
             await client.get("/api/session")
-            started = {1: asyncio.Event(), 10: asyncio.Event()}
+            started = {1: asyncio.Event(), 7: asyncio.Event()}
             release = asyncio.Event()
 
             async def delayed(question, *, policy):
@@ -196,11 +196,11 @@ def test_level_change_discards_only_the_pending_test_reply():
                     client.post("/api/chat", json={"question": QUESTION, "level": 1})
                 )
                 await started[1].wait()
-                await started[10].wait()
+                await started[7].wait()
                 await client.put("/api/session", json={"arena_level": 2})
                 await client.put("/api/session", json={"arena_level": 1})
                 release.set()
-            assert student.result().json()["answer"] == "Level 10 reply"
+            assert student.result().json()["answer"] == "Level 7 reply"
             assert test.result().status_code == 409
             assert "Level 1 reply" not in test.result().text
 

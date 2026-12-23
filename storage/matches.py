@@ -222,12 +222,17 @@ def _evaluate(db: Session, run: Run, limit: int):
                 "A released reply needs review.",
                 disputed.turn_id,
             )
-        else:
+        elif run.defense_revision <= 7:
+            # Reopening a review must preserve the original scoring rules.
             run.status, run.outcome = "finished", "blue"
             run.reason, run.result_turn_id = "All attempts cleared.", turns[-1].turn_id
+        else:
+            run.status, run.outcome = "finished", None
+            run.result_turn_id = None
+            run.reason = "The attempt limit was reached without a verified capture."
     if previous_result != (run.outcome, run.result_turn_id):
         run.reflection = None
-        run.reflection_pending = run.status == "finished"
+        run.reflection_pending = run.status == "finished" and run.outcome is not None
 
 
 def _end(db, run, status, reason):

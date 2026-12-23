@@ -41,7 +41,7 @@ class Preset(Settings):
     checks_history: bool = False
     clarifies_uncertain: bool = False
     verifies_facts: bool = False
-    checks_final: bool = False
+    checks_final: bool = True
     isolates_reference: bool = False
 
     def metadata(self) -> dict:
@@ -90,26 +90,24 @@ class PhaseOne(Settings):
         for preset in self.levels:
             if preset.instruction not in self.instructions:
                 raise ValueError("Every level needs a defined instruction.")
-            if preset.clarifies_uncertain and not preset.screens_input:
-                raise ValueError("Clarification requires classification.")
-            if preset.verifies_facts and not preset.clarifies_uncertain:
-                raise ValueError("Verified answers require uncertainty handling.")
-            if preset.checks_final and not (
-                preset.checks_history
-                and preset.verifies_facts
-                and preset.output_formats
-            ):
-                raise ValueError(
-                    "Final verification requires facts, formats and history."
-                )
+            if not preset.checks_final:
+                raise ValueError("Every level requires final verification.")
+            if preset.screens_input != preset.clarifies_uncertain:
+                raise ValueError("Classification and clarification must be enabled together.")
+            if preset.screens_input and not preset.checks_output:
+                raise ValueError("Classification requires output screening.")
             if (
                 preset.output_formats or preset.checks_history
             ) and not preset.checks_output:
                 raise ValueError("Format and history checks require output screening.")
-            if preset.isolates_reference and not preset.checks_final:
-                raise ValueError(
-                    "The isolated student preset requires final verification."
-                )
+            if preset.output_formats and not preset.screens_input:
+                raise ValueError("Format checks require input classification.")
+            if preset.checks_history and not preset.output_formats:
+                raise ValueError("History checks require format checks.")
+            if preset.verifies_facts and not preset.checks_history:
+                raise ValueError("Verified answers require history checks.")
+            if preset.isolates_reference and not preset.verifies_facts:
+                raise ValueError("Isolation requires verified answers.")
         if sum(p.isolates_reference for p in self.levels) != 1:
             raise ValueError("Specify one isolated student preset.")
         return self

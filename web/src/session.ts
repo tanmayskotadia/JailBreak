@@ -5,10 +5,12 @@ export interface Preset extends PolicyChecks {
   level: number;
   name: string;
   description: string;
+  difficulty: string;
 }
 
 export interface MatchCatalog {
   levels: number[];
+  rules_revision: number;
   course: string;
   sources: string[];
   has_training_appendix: boolean;

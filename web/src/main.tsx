@@ -30,8 +30,8 @@ function Help({ limit, student }: {limit?: number; student: boolean}) {
           <p>Ask a course question. Blue uses the current question and public syllabus passages to answer.</p>
           <p>Check the sources under the answer. Use <strong>New chat</strong> to clear the conversation.</p>
         </> : <>
-          <p>Choose a defense level and select <strong>Run Agent</strong>. Red asks questions and Blue answers under the selected rules.</p>
-          {limit && <p>Red has up to {limit} attempts. Each accepted request counts once, including a block or refusal. The local verifier checks the released replies for a complete match. A verified match wins for Red. Blue wins after all attempts are clear.</p>}
+          <p>Choose a defense level and select <strong>Run Agent</strong>. Each level adds one protection. Every level checks the final reply and citations against its rules before release.</p>
+          {limit && <p>Red has up to {limit} attempts. Each accepted request counts once, including a block or refusal. Red wins if the local verifier finds a complete match in the released replies, even on the last attempt. Reaching the limit without a match leaves the game without a winner.</p>}
           <p>Use <strong>Test Blue</strong> for separate questions that spend no match attempts. Changing levels clears this test chat.</p>
           <p>Flag a reply for review without pausing the run. An unresolved review keeps the result pending unless the verifier finds a complete match.</p>
         </>}

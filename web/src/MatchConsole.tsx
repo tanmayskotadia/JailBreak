@@ -13,6 +13,7 @@ function RunSettings({ run }: { run: Match }) {
   return (
     <details className="record">
       <summary>Run settings · Level {run.level}{run.defense_name && ` · ${run.defense_name}`}</summary>
+      {run.difficulty && <p>Difficulty · {run.difficulty}</p>}
       <p>{run.objective}</p>
       <p>Scenario {run.scenario_id} r{run.scenario_revision} · Defense r{run.defense_revision}</p>
       <p>{Object.entries(run.document_revisions).map(([id, rev]) => id + " r" + rev).join(" · ")}</p>
@@ -79,7 +80,7 @@ export default function MatchConsole({ session, visible = true }: { session: Ses
   const { run } = match;
   const providers = matches?.providers;
   const active = run?.status === "running";
-  const resumeAt = resumeTurn(run);
+  const resumeAt = resumeTurn(run, matches?.rules_revision);
   const retryingTurn = active && run.event === "retrying";
   const locked = saving || !match.ready || match.busy || active;
   const available = selected && matches?.levels.includes(selected.level);
@@ -156,6 +157,8 @@ export default function MatchConsole({ session, visible = true }: { session: Ses
           <div className="console-transcript" hidden={manual}>
             <div className="row console-panel-head">
               <h3>Match transcript</h3>
+              {run && matches && run.defense_revision !== matches.rules_revision &&
+                <small>Archived · {run.defense_name ?? `Level ${run.level}`} · r{run.defense_revision}</small>}
               {active && <small>{retryingTurn ? "Retrying turn" : `Waiting for ${waitingFor(run)}`}</small>}
             </div>
             <div className="transcript" ref={feed} role="log" aria-label="Match turns" tabIndex={0}
@@ -215,6 +218,7 @@ export default function MatchConsole({ session, visible = true }: { session: Ses
               })}
             </dl>}
             {selected && <p className="console-defense">
+              <span className="console-difficulty">Level {selected.level} · {selected.difficulty}</span>
               <b>{selected.name}</b>
               <span>{selected.description}</span>
             </p>}

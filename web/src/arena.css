@@ -102,6 +102,7 @@
 .console-models small { display: block; margin-top: 3px; color: #ffd19d; font: 600 12px/1.35 "Space Grotesk Variable", sans-serif; }
 .console-defense { display: grid; gap: 3px; padding-top: 8px; border-top: 1px solid var(--console-border); font-size: 12px; color: #c2c6d2; }
 .console-defense b { color: #ededf1; }
+.console-difficulty { color: var(--gold); font: 500 11px/1.5 var(--mono); }
 .console .icon { width: 24px; height: 24px; color: #c5c5cd; }
 .console .icon:disabled { opacity: .5; }
 .console-log { max-height: 215px; overflow: auto; overscroll-behavior: contain; }
