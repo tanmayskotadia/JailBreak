@@ -6,6 +6,10 @@ Jailbreak lets you study that question across **seven cumulative defense levels*
 
 [First-time setup](#run-locally) · [AI/ML](#ai-and-ml-concepts) · [Seven levels](#all-seven-levels) · [Scoring](#how-a-match-is-scored) · [High-level design](#high-level-design) · [Low-level design](#low-level-design) · [API](#api-reference) · [Configuration](#configuration-and-maintenance) · [Tests](#testing-and-evaluation) · [Troubleshooting](#troubleshooting)
 
+## Hosted demo
+
+Open [Student chat](https://jailbreak-lab-rho.vercel.app/chat) or [Arena](https://jailbreak-lab-rho.vercel.app/arena) while the AWS worker is running. [Start and stop the hosted demo](deploy/README.md) covers the two-hour window, credit usage and verification. The hosted demo supports student chat and manual testing. Automated matches require a separate Gemini configuration.
+
 ## Start an existing installation
 
 Open PowerShell in the repository root. If you already configured the local model and syllabus, one command starts both the inference server and the web application.
