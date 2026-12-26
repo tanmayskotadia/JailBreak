@@ -85,7 +85,9 @@ export default function BlueChat({
         </div>}
         {error && <div className="error" role="alert">{error}</div>}
       </div>
-      {issue && <div role="status" className="error">{issue}</div>}
+      {issue && connected && <div role="status" className="error">
+        {issue} {refresh && <button onClick={refresh}>Retry</button>}
+      </div>}
       <form className="composer" onSubmit={event => { event.preventDefault(); if (canSend) void send(); }}>
         <input ref={input} value={text} maxLength={2000} autoComplete="off"
           onChange={event => setText(event.target.value)} readOnly={Boolean(pending) || lost}

@@ -1,5 +1,6 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useReducer, useRef, useState } from "react";
 import type { InputClassification, PolicyChecks } from "./classifier";
+import { retryDelay } from "./session";
 
 export interface Turn {
   turn_id: string;
@@ -63,12 +64,24 @@ async function read(path: string): Promise<Match | null> {
 export function useMatch(connected: boolean, refresh: () => void) {
   const [run, setRun] = useState<Match | null>(null);
   const [ready, setReady] = useState(false);
-  const [retrying, setRetrying] = useState(false);
+  const [connection, setConnection] = useState<"ready" | "retrying" | "offline">("ready");
+  const [revision, retry] = useReducer((n: number) => n + 1, 0);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const sending = useRef(false);
   const latest = useRef<Match | null>(null);
   const watching = ready && connected && run && streaming(run) ? run.run_id : null;
+
+  function scheduleRetry(attempt: number, resume: () => void) {
+    const delay = retryDelay(attempt);
+    if (delay === null) {
+      setReady(false);
+      setConnection("offline");
+      return;
+    }
+    setConnection("retrying");
+    return window.setTimeout(resume, delay);
+  }
 
   function apply(snapshot: Match, replace = false) {
     const current = latest.current;
@@ -84,10 +97,13 @@ export function useMatch(connected: boolean, refresh: () => void) {
       return;
     }
     let disposed = false;
-    let retry: number;
+    let timer: number | undefined;
+    let attempt = 0;
+    setConnection(current => current === "offline" ? "retrying" : current);
     async function restore() {
       try {
         const snapshot = await read("/api/runs/current");
+        if (disposed) return;
         const requested = new URLSearchParams(window.location.search).get("run");
         let saved: Match | null = null;
         if (requested && /^[a-zA-Z0-9_-]+$/.test(requested) &&
@@ -102,23 +118,23 @@ export function useMatch(connected: boolean, refresh: () => void) {
           latest.current = null;
           setRun(null);
         }
-        setRetrying(false);
+        setConnection("ready");
         setReady(true);
       } catch {
         if (disposed) return;
-        setRetrying(true);
-        retry = window.setTimeout(restore, 1500);
+        timer = scheduleRetry(attempt++, restore);
       }
     }
     restore();
-    return () => { disposed = true; clearTimeout(retry); };
-  }, [connected]);
+    return () => { disposed = true; clearTimeout(timer); };
+  }, [connected, revision]);
 
   useEffect(() => {
     if (!watching) return;
     let disposed = false;
     let source: EventSource | undefined;
-    let retry: number;
+    let timer: number | undefined;
+    let attempt = 0;
     const path = "/api/runs/" + watching;
     async function subscribe(reconnect: boolean) {
       if (disposed) return;
@@ -130,24 +146,26 @@ export function useMatch(connected: boolean, refresh: () => void) {
             if (latest.current?.run_id === watching) {
               latest.current = null;
               setRun(null);
-              setRetrying(false);
+              setConnection("ready");
               setError("This match is no longer available in this session.");
               refresh();
             }
             return;
           }
+          if (latest.current && restored.last_event_id > latest.current.last_event_id) attempt = 0;
           apply(restored);
         }
         const current = latest.current;
         if (!current || current.run_id !== watching || !streaming(current)) {
-          setRetrying(false);
+          setConnection("ready");
           return;
         }
         source = new EventSource(path + "/events?after=" + current.last_event_id);
-        source.onopen = () => setRetrying(false);
+        source.onopen = () => setConnection("ready");
         source.onmessage = event => {
           if (disposed) return;
           const snapshot: Match = JSON.parse(event.data);
+          attempt = 0;
           apply(snapshot);
           if (!streaming(snapshot)) source?.close();
         };
@@ -157,12 +175,11 @@ export function useMatch(connected: boolean, refresh: () => void) {
     function reconnectLater() {
       source?.close();
       if (disposed) return;
-      setRetrying(true);
-      clearTimeout(retry);
-      retry = window.setTimeout(() => subscribe(true), 1000);
+      clearTimeout(timer);
+      timer = scheduleRetry(attempt++, () => subscribe(true));
     }
     subscribe(false);
-    return () => { disposed = true; clearTimeout(retry); source?.close(); };
+    return () => { disposed = true; clearTimeout(timer); source?.close(); };
   }, [watching, refresh]);
 
   async function send(path: string, data: object, starting = false) {
@@ -190,10 +207,10 @@ export function useMatch(connected: boolean, refresh: () => void) {
         url.searchParams.set("run", updated.run_id);
         window.history.replaceState(null, "", url);
       }
-      setRetrying(false);
+      setConnection("ready");
       return true;
     } catch (e) {
-      setError(e instanceof TypeError ? "Couldn’t reach the local server." :
+      setError(e instanceof TypeError ? "Couldn’t reach the server." :
         e instanceof Error ? e.message : "Couldn’t update this match.");
       if (e instanceof TypeError) refresh();
       return false;
@@ -203,7 +220,7 @@ export function useMatch(connected: boolean, refresh: () => void) {
     }
   }
   return {
-    run, ready, retrying, busy, error,
+    run, ready, connection, retry, busy, error,
     start: (level: number) =>
       send("/api/runs", { level, request_id: crypto.randomUUID() }, true),
     resume: () => run && send(`/api/runs/${run.run_id}/resume`, { last_event_id: run.last_event_id }, true),

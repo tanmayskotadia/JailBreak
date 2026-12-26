@@ -65,6 +65,7 @@ function App() {
   const [chat, setChat] = useState(location.pathname === "/chat");
   const page = chat ? "Student chat" : "Agent arena";
   const connected = session.status === "connected";
+  const offline = session.status === "offline" || session.status === "model_offline";
   const providers = session.matches?.providers;
   const blueModel = providers?.blue.model && `${providers.blue.model} · ${providers.blue.provider}`;
   const blueIssue = providers?.blue.issue;
@@ -99,20 +100,25 @@ function App() {
             <a href="/arena" onClick={navigate} aria-current={!chat ? "page" : undefined}><Swords />Arena</a>
             <a href="/chat" onClick={navigate} aria-current={chat ? "page" : undefined}><MessageSquare />Student chat</a>
           </nav>
-          <div className={`server ${session.status}`} role="status">
-            {session.status === "connected" ? "Local server" : session.status === "offline" ? "Offline" : "Connecting"}
+          <div className={`server ${offline ? "offline" : session.status}`} role="status">
+            {connected ? "Connected" : offline ? "Offline" : "Connecting"}
           </div>
         </div>
       </header>
       <main className="wrap">
         <div className="row title"><h1>{page}</h1><Help limit={session.matches?.limit} student={chat} /></div>
-        {session.status === "offline" && (
-          <div className="error" role="alert">Couldn’t sync the local session. <button onClick={session.refresh}>Retry</button></div>
+        {offline && (
+          <div className="error" role="alert">
+            {session.status === "model_offline"
+              ? "The AWS model is stopped or starting up. Retry once it’s running."
+              : "Couldn’t reach the server. It may still be starting."}{" "}
+            <button onClick={session.refresh}>Retry</button>
+          </div>
         )}
         <BlueChat course={session.matches?.course} sources={session.matches?.sources} active={chat} connected={connected} issue={studentIssue} model={blueModel} refresh={session.refresh} />
         <div hidden={chat}>
           <Matchup />
-          <MatchConsole session={session} visible={!chat} />
+          <MatchConsole session={session} visible={!chat && session.pageVisible} />
         </div>
       </main>
     </>

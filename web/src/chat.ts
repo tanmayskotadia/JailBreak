@@ -17,11 +17,26 @@ interface Exchange {
   reply: Answer;
 }
 
+function waitForPoll(signal: AbortSignal) {
+  return new Promise<void>((resolve, reject) => {
+    signal.throwIfAborted();
+    const timer = setTimeout(() => {
+      signal.removeEventListener("abort", cancel);
+      resolve();
+    }, 2000);
+    function cancel() {
+      clearTimeout(timer);
+      reject(signal.reason);
+    }
+    signal.addEventListener("abort", cancel, { once: true });
+  });
+}
+
 export async function submitQuestion(
   question: string, turns: Exchange[], level: number | undefined, signal: AbortSignal,
   openingId?: string,
 ) {
-  const response = await fetch("/api/chat", {
+  let response = await fetch("/api/chat", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({
@@ -31,6 +46,17 @@ export async function submitQuestion(
     }),
     signal,
   });
+  if (response.status === 202) {
+    const job = await response.json();
+    if (typeof job?.job_id !== "string" || !job.job_id || job.job_id === "." || job.job_id === "..") {
+      throw new Error("Missing or invalid chat job ID.");
+    }
+    const path = "/api/chat/jobs/" + encodeURIComponent(job.job_id);
+    do {
+      await waitForPoll(signal);
+      response = await fetch(path, { signal, cache: "no-store" });
+    } while (response.status === 202);
+  }
   if (response.status === 409) {
     // Never reuse an expired chat ID, even when the selected level is unchanged.
     return { turns: [], expired: true, refresh: true, error: "This chat ended. Retry to start a new chat." };

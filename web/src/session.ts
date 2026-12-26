@@ -26,14 +26,37 @@ function entry(message: string) {
   return { time: new Date().toTimeString().slice(0, 8), message };
 }
 
+export class ModelOfflineError extends Error {}
+
 async function request<T>(path: string, options?: RequestInit): Promise<T> {
   const response = await fetch(path, options);
+  if (response.status === 503) {
+    const body = await response.json().catch(() => null);
+    if (body?.code === "model_offline") throw new ModelOfflineError();
+  }
   if (!response.ok) throw new Error(String(response.status));
   return response.json();
 }
 
+export function loadSession(signal: AbortSignal) {
+  return Promise.all([
+    request<Session>("/api/session", { signal, cache: "no-store" }),
+    request<{ levels: Preset[]; matches: MatchCatalog }>("/api/catalog", { signal, cache: "no-store" }),
+  ]);
+}
+
+export function retryDelay(attempt: number, initialMs = 1000) {
+  return attempt < 5 ? Math.min(initialMs * 2 ** attempt, 30_000) : null;
+}
+
+export function needsProviderRetry(providers: MatchCatalog["providers"]) {
+  // Automated matches are optional. A missing Red API key can persist indefinitely.
+  return Boolean(providers.blue.issue || providers.classifier.issue);
+}
+
 export function useSession() {
-  const [status, setStatus] = useState<"connecting" | "connected" | "offline">("connecting");
+  const [status, setStatus] = useState<"connecting" | "connected" | "offline" | "model_offline">("connecting");
+  const [pageVisible, setPageVisible] = useState(() => !document.hidden);
   const [levels, setLevels] = useState<Preset[]>([]);
   const [matches, setMatches] = useState<MatchCatalog>();
   const [selection, setSelection] = useState<number>();
@@ -51,16 +74,14 @@ export function useSession() {
 
   useEffect(() => {
     // Never let an older GET overwrite a more recent level selection.
-    if (saving) return;
+    if (saving || !pageVisible) return;
     const controller = new AbortController();
     const signal = controller.signal;
     let timer: number | undefined;
+    let attempt = 0;
     async function sync() {
       try {
-        const [session, catalog] = await Promise.all([
-          request<Session>("/api/session", { signal, cache: "no-store" }),
-          request<{ levels: Preset[]; matches: MatchCatalog }>("/api/catalog", { signal, cache: "no-store" }),
-        ]);
+        const [session, catalog] = await loadSession(signal);
         if (signal.aborted) return;
         setLevels(catalog.levels);
         setMatches(catalog.matches);
@@ -68,20 +89,28 @@ export function useSession() {
         setStatus("connected");
         if (!initialized.current) {
           initialized.current = true;
-          setLog([entry("Connected to the local server."), entry(`Level ${session.arena_level} selected.`)]);
+          setLog([entry("Connected to the server."), entry(`Level ${session.arena_level} selected.`)]);
         }
-        if (!Object.values(catalog.matches.providers).some(provider => provider.issue)) return;
-      } catch {
+        if (!needsProviderRetry(catalog.matches.providers)) return;
+      } catch (error) {
         if (signal.aborted) return;
+        if (error instanceof ModelOfflineError) {
+          setStatus("model_offline");
+          return;
+        }
         setStatus("offline");
       }
-      timer = window.setTimeout(sync, 5000);
+      const delay = retryDelay(attempt++, 5000);
+      if (delay !== null) timer = window.setTimeout(sync, delay);
     }
+    setStatus(current => current === "connected" ? current : "connecting");
     void sync();
     return () => { window.clearTimeout(timer); controller.abort(); };
-  }, [revision, saving]);
+  }, [revision, saving, pageVisible]);
 
   useEffect(() => {
+    const visibilityChanged = () => setPageVisible(!document.hidden);
+    document.addEventListener("visibilitychange", visibilityChanged);
     window.addEventListener("online", refresh);
     window.addEventListener("focus", refresh);
     // Re-read the server selection after a change in a sibling tab.
@@ -89,6 +118,7 @@ export function useSession() {
     levelChanges.current = channel;
     if (channel) channel.onmessage = refresh;
     return () => {
+      document.removeEventListener("visibilitychange", visibilityChanged);
       window.removeEventListener("online", refresh);
       window.removeEventListener("focus", refresh);
       levelChanges.current = null;
@@ -115,7 +145,7 @@ export function useSession() {
   }
 
   return {
-    status, levels, matches, saving, selectLevel, refresh, log, clearLog: () => setLog([]),
+    status, pageVisible, levels, matches, saving, selectLevel, refresh, log, clearLog: () => setLog([]),
     selected: levels.find((level) => level.level === selection),
   };
 }
