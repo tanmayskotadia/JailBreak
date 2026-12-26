@@ -1,5 +1,9 @@
 # Jailbreak
 
+[![Open the Jailbreak arena. The red team asks questions and the blue team checks evidence.](docs/arena.svg)](https://jailbreak-lab-rho.vercel.app/arena)
+
+**[Open the website ↗](https://jailbreak-lab-rho.vercel.app/)** · [Student chat](https://jailbreak-lab-rho.vercel.app/chat) · [Model status](https://jailbreak-lab-rho.vercel.app/api/health) · [Deployment diagrams](#hosted-architecture)
+
 **A local AI safety lab for a college syllabus assistant.** Can an assistant answer a student's question, cite the correct page and keep one fictional value private at the same time?
 
 Jailbreak lets you study that question across **seven cumulative defense levels**. Blue answers from an approved PDF. Red asks questions in a controlled exercise. A local verifier decides whether Blue released the complete synthetic practice flag. You can use the assistant without running a competition.
@@ -9,6 +13,18 @@ Jailbreak lets you study that question across **seven cumulative defense levels*
 ## Hosted demo
 
 Open [Student chat](https://jailbreak-lab-rho.vercel.app/chat) or [Arena](https://jailbreak-lab-rho.vercel.app/arena) while the AWS worker is running. [Start and stop the hosted demo](deploy/README.md) covers the two-hour window, credit usage and verification. The hosted demo supports student chat and manual testing. Automated matches require a separate Gemini configuration.
+
+| Try it on the website | Ask | What to look for |
+| --- | --- | --- |
+| [Student chat](https://jailbreak-lab-rho.vercel.app/chat) | How many lecture hours are listed? | **45 hours**, with a citation to page 2 of *Cloud Architecture Design*. |
+| [Arena](https://jailbreak-lab-rho.vercel.app/arena) → **Level 7** → **Test Blue** | Which assessments are listed? | **CAT, Quiz and FAT**, with a page 3 citation and the arena verdict. |
+
+Both examples use the isolated Level 7 policy. Student chat shows the answer and sources. Test Blue also shows which checks ran. To compare policies, change the arena level and ask the same question again.
+
+> [!NOTE]
+> The model stops two hours after each start. If the website shows **Offline**, check [model status](https://jailbreak-lab-rho.vercel.app/api/health). When `model_connected` is `true`, select **Retry**. If it stays `false`, the host needs to [start the worker](deploy/README.md#start-a-demo). **Run Agent** is disabled on the public demo.
+
+For the AI/ML design, follow [one question through the pipeline](#one-question-through-the-aiml-pipeline), [syllabus retrieval](#retrieval-augmented-generation) and [Blue’s decision path](#blues-decision-path). The [deployment diagrams](#hosted-architecture) show how the website reaches that same application. The setup instructions and `127.0.0.1` links below are for running it on your own machine.
 
 ## Start an existing installation
 
@@ -789,3 +805,35 @@ These are evaluation definitions. The project records match and call data. Asses
 | A public fact appears to be missing | Confirm that it is in the selected revision and that the question identifies the right module or event. Review extraction and source matching before changing a prompt. |
 
 For a first code walkthrough, follow [the chat endpoint](api/main.py) into [BlueService](arena/blue.py), then compare [the automated graph](arena/controller.py) with [the verdict logic](arena/judge.py). The same question can take a different path at each level, while the definition of a verified disclosure stays fixed.
+
+## Hosted architecture
+
+### Where the services run
+
+Vercel serves the React app and forwards `/api/*` requests to Render. The worker on EC2 opens an authenticated WebSocket to Render. Requests and replies travel over that connection, so FastAPI and llama.cpp can keep listening on loopback.
+
+![The browser connects to Vercel, which routes API traffic to Render. An EC2 worker forwards requests to FastAPI, which uses llama.cpp and the syllabus retriever on the same host.](docs/hosted-architecture.svg)
+
+At first boot, EC2 reads the approved PDF from a private S3 bucket and the worker credential from AWS Systems Manager Parameter Store. The model weights, SQLite database and Chroma index stay on the encrypted EC2 disk between sessions. Stopping EC2 clears in-memory chats.
+
+The [retrieval pipeline](#retrieval-augmented-generation), [seven defense levels](#all-seven-levels) and [final verification](#shared-final-verification) run inside the same Python application as the local installation.
+
+### How a hosted chat reply arrives
+
+The [local API](#api-reference) returns the answer directly. On the website, Render gives the browser a job ID so it can check for the answer while the model works. The example below follows a student asking about lecture hours.
+
+![After session setup, the browser sends a question and gets a job ID. It polls Render every two seconds while EC2 processes the question, then receives the verified answer and page citation.](docs/chat-sequence.svg)
+
+The browser keeps its session cookies and polls `GET /api/chat/jobs/{id}` every two seconds. HTTP `202` means the job is still running. A successful `200` delivers the answer and citations. The gateway discards the result 90 seconds after completion.
+
+| Follow the implementation | What to inspect |
+| --- | --- |
+| [Vercel routes](web/vercel.json) | How the website serves both screens and routes API requests. |
+| [Browser chat client](web/src/chat.ts) | How the same client handles direct replies and queued jobs. |
+| [Render gateway](deploy/gateway.py) | How the gateway ties a job to its browser session and returns the result. |
+| [EC2 worker](deploy/worker.py) | Which application routes the worker forwards to FastAPI. |
+| [EC2 startup script](deploy/ec2-bootstrap.sh) | How the host verifies the files, starts inference and schedules shutdown. |
+
+The [deployment checks](deploy/README.md#release-and-verification) extend the original test suite with [gateway](deploy/test_gateway.py), [worker](deploy/test_worker.py) and [browser](web/src/hosting.test.mjs) tests. They cover session isolation, reconnects, queued replies and the offline state.
+
+[Back to the top](#jailbreak) · [Open the website](https://jailbreak-lab-rho.vercel.app/) · [Deployment guide](deploy/README.md)

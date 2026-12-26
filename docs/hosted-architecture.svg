@@ -1,0 +1,97 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1100" height="642" viewBox="0 0 1100 642" role="img" aria-labelledby="title description">
+  <title id="title">Hosted architecture of the Jailbreak lab</title>
+  <desc id="description">The browser loads React from Vercel. Vercel routes API requests to Render. An EC2 worker opens an authenticated WebSocket to Render and forwards requests to FastAPI on the same machine. The model, embeddings and storage stay on EC2. S3 and Parameter Store supply inputs at first boot.</desc>
+  <defs>
+    <style>
+      text { font-family: Arial, Helvetica, sans-serif; fill: #19191d; }
+      .heading { font-size: 25px; font-weight: 700; }
+      .body { font-size: 20px; fill: #333844; }
+      .tag { font: bold 18px Consolas, monospace; letter-spacing: 1px; }
+      .wire { fill: none; stroke: #19191d; stroke-width: 3; stroke-linejoin: round; }
+      .panel { fill: #fff; stroke: #19191d; stroke-width: 2.5; }
+      .note { font: 18px Consolas, monospace; }
+    </style>
+    <pattern id="dots" width="15" height="15" patternUnits="userSpaceOnUse">
+      <circle cx="5" cy="5" r="1.15" fill="#19191d" opacity=".085"/>
+    </pattern>
+    <marker id="tip" markerWidth="11" markerHeight="11" refX="9" refY="5.5" viewBox="0 0 11 11" orient="auto" markerUnits="userSpaceOnUse">
+      <path d="M0 0L11 5.5 0 11Z" fill="#19191d"/>
+    </marker>
+    <marker id="back" markerWidth="11" markerHeight="11" refX="2" refY="5.5" viewBox="0 0 11 11" orient="auto" markerUnits="userSpaceOnUse">
+      <path d="M11 0L0 5.5 11 11Z" fill="#19191d"/>
+    </marker>
+  </defs>
+  <rect x="1.5" y="1.5" width="1097" height="639" rx="18" fill="#f8f7f2" stroke="#19191d" stroke-width="3"/>
+  <rect x="3" y="3" width="1094" height="636" rx="16" fill="url(#dots)"/>
+  <!-- Public request path -->
+  <text x="40" y="47" class="tag">PUBLIC WEBSITE</text>
+  <g class="panel">
+    <rect x="39" y="68" width="258" height="116" rx="13"/>
+    <rect x="420" y="68" width="258" height="116" rx="13"/>
+    <rect x="801" y="68" width="258" height="116" rx="13" fill="#ffdf78"/>
+  </g>
+  <g class="wire">
+    <rect x="62" y="93" width="36" height="27" rx="4" fill="#cce3ff"/>
+    <path d="M63 102h34M68 97.5h3m3 0h3"/>
+    <path d="M302 130H414M683 130H795" marker-start="url(#back)" marker-end="url(#tip)"/>
+    <path d="M444 120 461 92 478 120Z" fill="#19191d"/>
+    <path d="M825 98h31l-8-8m8 8-8 8m8 10h-31l8-8m-8 8 8 8"/>
+  </g>
+  <g class="heading">
+    <text x="115" y="116">Browser</text>
+    <text x="494" y="116">Vercel</text>
+    <text x="875" y="116">Render</text>
+  </g>
+  <g class="body">
+    <text x="62" y="156">Chat and arena</text>
+    <text x="443" y="156">React app · Vite build</text>
+    <text x="824" y="156">API gateway · Jobs</text>
+  </g>
+  <g class="note" text-anchor="middle">
+    <text x="358" y="115">HTTPS</text>
+    <text x="739" y="115">/api/*</text>
+  </g>
+  <!-- Setup inputs are separate from the serving path. -->
+  <rect x="39" y="277" width="259" height="325" rx="15" fill="#fff6d8" stroke="#19191d" stroke-width="2.5" stroke-dasharray="8 6"/>
+  <text class="tag" x="63" y="316">FIRST BOOT ONLY</text>
+  <path d="M63 337h210" stroke="#b6973e" stroke-width="1.5"/>
+  <g class="wire">
+    <path d="M64 366h18l9 9v25H64z" fill="#fff"/>
+    <path d="M82 367v9h9M70 383h15m-15 7h11"/>
+    <rect x="64" y="489" width="28" height="23" rx="4" fill="#ffcf39"/>
+    <path d="M70 489v-7a8 8 0 0 1 16 0v7M78 497v7"/>
+    <path d="M300 440h65" stroke-dasharray="6 5" marker-end="url(#tip)"/>
+  </g>
+  <text class="heading" x="107" y="394">Amazon S3</text>
+  <text class="body" x="63" y="433">Private syllabus PDF</text>
+  <text class="heading" x="107" y="507">AWS SSM</text>
+  <text class="body" x="63" y="547">Worker credential</text>
+  <!-- Private application and inference processes -->
+  <rect x="370" y="277" width="689" height="325" rx="15" fill="#dbeaff" stroke="#19191d" stroke-width="2.5"/>
+  <text class="tag" x="395" y="316">AWS EC2  /  PRIVATE PROCESSES</text>
+  <g class="panel">
+    <rect x="395" y="345" width="274" height="95" rx="10"/>
+    <rect x="793" y="345" width="241" height="95" rx="10"/>
+    <rect x="395" y="481" width="274" height="95" rx="10"/>
+    <rect x="695" y="481" width="339" height="95" rx="10"/>
+  </g>
+  <g class="wire" marker-start="url(#back)" marker-end="url(#tip)">
+    <path d="M914 190V339"/>
+    <path d="M675 394H787"/>
+    <path d="M532 446V475"/>
+    <path d="M633 446v14h232v15"/>
+  </g>
+  <text class="heading" x="887" y="225" text-anchor="end">Authenticated WebSocket</text>
+  <text class="body" x="887" y="253" text-anchor="end">The EC2 worker opens the connection to Render.</text>
+  <text class="note" x="731" y="381" text-anchor="middle">loopback</text>
+  <g text-anchor="middle">
+    <text class="heading" x="532" y="385">FastAPI</text>
+    <text class="body" x="532" y="415">Sessions and policies</text>
+    <text class="heading" x="914" y="385">Worker</text>
+    <text class="body" x="914" y="415">Forwards API calls</text>
+    <text class="heading" x="532" y="521">llama.cpp</text>
+    <text class="body" x="532" y="551">Dolphin Mistral 7B</text>
+    <text class="heading" x="865" y="521">Syllabus retrieval</text>
+    <text class="body" x="865" y="551">MiniLM · Chroma · SQLite</text>
+  </g>
+</svg>
