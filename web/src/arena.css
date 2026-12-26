@@ -125,6 +125,7 @@
 .event { gap: 8px; align-items: baseline; padding: 7px 12px; color: #ededf1; font: 500 12px/1.4 var(--mono); }
 .event time { flex: none; color: #afb1bf; }
 .match-error { padding: 10px 18px; background: #542c2c; }
+.match-error button { text-decoration: underline; }
 .record { font: 12px/1.55 var(--mono); color: #c2c6d2; padding: 8px 12px; border-top: 1px solid var(--console-border); overflow-wrap: anywhere; }
 .record summary { cursor: pointer; }
 .record p { margin: 7px 0 0; }

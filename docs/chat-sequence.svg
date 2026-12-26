@@ -1,0 +1,65 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1100" height="638" viewBox="0 0 1100 638" role="img" aria-labelledby="title description">
+  <title id="title">How a hosted chat reply reaches the browser</title>
+  <desc id="description">After session setup the browser submits a question through Vercel. Render returns a job ID and forwards the question to EC2. The same browser polls every two seconds until the checked answer and citation are ready.</desc>
+  <defs>
+    <style>
+      text { font-family: Arial, Helvetica, sans-serif; font-size: 21px; fill: #19191d; text-anchor: middle; }
+      .actor { font-size: 25px; font-weight: 700; }
+      .sub { font-size: 19px; fill: #363944; }
+      .code { font-family: Consolas, monospace; font-size: 20px; }
+      .lane { stroke: #87878d; stroke-width: 2.5; stroke-dasharray: 7 6; }
+      .send { fill: none; stroke: #19191d; stroke-width: 3; marker-end: url(#arrow); }
+      .reply { fill: none; stroke: #1756aa; stroke-width: 3; stroke-dasharray: 9 5; marker-end: url(#return); }
+      .response { fill: #164d96; font-weight: bold; }
+    </style>
+    <marker id="arrow" viewBox="0 0 12 12" markerWidth="12" markerHeight="12" refX="10" refY="6" orient="auto" markerUnits="userSpaceOnUse">
+      <path d="M0 0L12 6 0 12Z" fill="#19191d"/>
+    </marker>
+    <marker id="return" viewBox="0 0 12 12" markerWidth="12" markerHeight="12" refX="10" refY="6" orient="auto" markerUnits="userSpaceOnUse">
+      <path d="M0 0L12 6 0 12Z" fill="#1756aa"/>
+    </marker>
+  </defs>
+  <rect x="1.5" y="1.5" width="1097" height="635" rx="18" stroke="#19191d" stroke-width="3" fill="#f8f7f2"/>
+  <rect x="44" y="260" width="575" height="161" rx="12" fill="#fff5d2" stroke="#aa8125" stroke-width="2" stroke-dasharray="7 5"/>
+  <g class="lane">
+    <path d="M145 111V586"/>
+    <path d="M550 111V565"/>
+    <path d="M955 111V565"/>
+  </g>
+  <g stroke="#19191d" stroke-width="2.5">
+    <rect x="27" y="26" width="236" height="85" rx="11" fill="#fff"/>
+    <rect x="432" y="26" width="236" height="85" rx="11" fill="#ffdf78"/>
+    <rect x="837" y="26" width="236" height="85" rx="11" fill="#dbeaff"/>
+  </g>
+  <text class="actor" x="145" y="62">Browser</text>
+  <text class="sub" x="145" y="91">Via Vercel</text>
+  <text class="actor" x="550" y="62">Render</text>
+  <text class="sub" x="550" y="91">API gateway</text>
+  <text class="actor" x="955" y="62">AWS EC2</text>
+  <text class="sub" x="955" y="91">Worker and FastAPI</text>
+  <text class="code" x="347" y="150">POST /api/chat</text>
+  <path class="send" d="M145 164H546"/>
+  <text class="response" x="347" y="211">202 · Job ID</text>
+  <path class="reply" d="M550 225H149"/>
+  <text x="752" y="211">Forward the question</text>
+  <path class="send" d="M550 225H951"/>
+  <text class="sub" x="347" y="291">Every 2 seconds · Same session</text>
+  <text class="code" x="347" y="332">GET /api/chat/jobs/{id}</text>
+  <path class="send" d="M145 346H546"/>
+  <text class="response" x="347" y="386">202 · Still working</text>
+  <path class="reply" d="M550 400H149"/>
+  <rect x="671" y="268" width="388" height="145" rx="11" stroke="#204d8a" stroke-width="2" fill="#e6f0ff"/>
+  <g>
+    <text x="865" y="306">Classify the question.</text>
+    <text x="865" y="340">Retrieve approved passages.</text>
+    <text x="865" y="374">Verify the answer and sources.</text>
+  </g>
+  <text class="response" x="752" y="457">Checked reply and citation</text>
+  <path class="reply" d="M955 471H554"/>
+  <text class="code" x="347" y="492">GET /api/chat/jobs/{id}</text>
+  <path class="send" d="M145 506H546"/>
+  <text class="response" x="347" y="548">200 · Answer ready</text>
+  <path class="reply" d="M550 562H149"/>
+  <rect x="45" y="580" width="1010" height="40" rx="8" fill="#19191d"/>
+  <text x="550" y="607" style="fill:#fff;font-weight:700">“Total Lecture hours: 45 hours”  ·  Cloud Architecture Design, page 2</text>
+</svg>

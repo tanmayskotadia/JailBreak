@@ -1,0 +1,93 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1100 202" width="1100" height="202" role="img" aria-labelledby="title desc">
+  <title id="title">Jailbreak arena</title>
+  <desc id="desc">The red robot asks questions. The blue robot answers from the syllabus.</desc>
+  <!-- Static versions of the two project sprites in web/src/Robot.tsx. -->
+  <defs>
+    <pattern id="grid" x="0" y="0" width="13" height="13" patternUnits="userSpaceOnUse">
+      <circle cx="6" cy="6" r="1.2" fill="#171821" opacity="0.10"/>
+    </pattern>
+    <clipPath id="board"><rect x="2" y="2" width="1096" height="198" rx="19"/></clipPath>
+  </defs>
+  <g clip-path="url(#board)">
+    <rect width="1100" height="202" fill="#cce3ff"/>
+    <path d="M0 0H578L522 202H0Z" fill="#ffdad2"/>
+    <rect width="1100" height="202" fill="url(#grid)"/>
+    <path d="M578 0 522 202" stroke="#19191d" stroke-width="3"/>
+  </g>
+  <rect x="2" y="2" width="1096" height="198" rx="19" fill="none" stroke="#19191d" stroke-width="3"/>
+  <g fill="#171821" shape-rendering="crispEdges">
+    <g transform="translate(297 26) scale(3.2)"><path opacity=".15" d="M7 44h29v1h5v2h-5v1H7v-1H3v-2h4z"></path><g>
+    <path d="M11 26h20v4h3v6h-2v3h3v2h2v5H24v-6h-5v4h-2v2H5v-6h2v-2h4v-3H8v-6h3z"></path>
+    <path fill="#4a4860" d="M13 35h5v3h-5zm12 0h5v3h-5z"></path>
+    <path fill="#c62639" d="M9 40h7v4H7v-2h2zm17 0h5v1h2v1h2v2h-9z"></path>
+    <path fill="#ff4a46" d="M9 40h6v2H9zm17 0h5v1h2v1h-7zm-12-12h15v6h-2v2H16v-2h-2z"></path>
+    <path fill="#c62639" d="M14 28h15v2H14zm1 4h2v2h8v2h-9v-2h-1z"></path>
+    <path d="M20 31h6v3h-6z"></path>
+    <path fill="#ffdf69" d="M21 31h4v2h-4z"></path>
+    <path d="M7 15V3h3v2h2v2h3v2h2v6zm19-4V8h3V6h2V4h3v11h-8z"></path>
+    <path fill="#ffca39" d="M9 8h2v1h2v4H9zm20 1h2V8h1v5h-3z"></path>
+    <path d="M7 13h3v-3h4V8h15v2h4v2h3v4h2v9h-3v3h-4v2H12v-2H8v-3H4v-9h3z"></path>
+    <path fill="#ff4a46" d="M9 14h3v-2h3v-2h13v2h4v2h2v3h2v7h-3v2h-3v2H13v-2H9z"></path>
+    <path fill="#ff9b7f" d="M12 12h3v-2h12v2H16v2h-4v3H9v-3h3z"></path>
+    <path fill="#c62639" d="M9 19h4v5h2v2h16v2H13v-2H9z"></path>
+    <path d="M6 16h5v2h2v8H6z"></path>
+    <path fill="#c62639" d="M6 18h5v6H6z"></path>
+    <path fill="#ff9b7f" d="M6 18h3v4H6z"></path>
+    <path d="M15 17h2v-2h17v2h2v7h-2v2H17v-2h-2z"></path>
+    <path fill="#353448" d="M17 17h15v1H19v4h-2z"></path>
+    <path fill="#ffdf69" d="M19 18h3v1h2v1h2v3h-4v-1h-2v-2h-1zm14 0h2v3h-1v1h-2v1h-3v-3h2v-1h2z"></path>
+    <path d="M5 27h7v2h2v7h-3v2H4v-2H2v-6h3z"></path>
+    <path fill="#ff4a46" d="M6 29h5v2h1v3H9v2H5v-2H4v-3h2z"></path>
+    <path fill="#ff9b7f" d="M6 29h4v2H6zm-2 2h2v2H4z"></path>
+    <path fill="#c62639" d="M7 34h3v2H7zm3-3h2v3h-2z"></path>
+    <path d="M30 29h4v-3h3v-2h7v2h2v8h-2v2h-9v-1h-5z"></path>
+    <path fill="#ff4a46" d="M32 31h4v-3h3v-2h4v2h1v5h-2v1h-6v-1h-4z"></path>
+    <path fill="#ff9b7f" d="M39 26h4v2h-4zm-3 2h3v2h-3z"></path>
+    <path fill="#c62639" d="M36 31h8v2h-2v1h-6z"></path>
+    <path d="M40 29h1v2h-1zm3 0h1v2h-1z"></path></g></g>
+    <g transform="translate(649 26) scale(3.2)"><path opacity=".15" d="M7 44h29v1h5v2h-5v1H7v-1H3v-2h4z"></path><g transform="translate(48 0) scale(-1 1)">
+    <path d="M11 26h20v4h3v6h-2v3h3v2h2v5H24v-6h-5v4h-2v2H5v-6h2v-2h4v-3H8v-6h3z"></path>
+    <path fill="#4a4860" d="M13 35h5v3h-5zm12 0h5v3h-5z"></path>
+    <path fill="#2450c6" d="M9 40h7v4H7v-2h2zm17 0h5v1h2v1h2v2h-9z"></path>
+    <path fill="#408cff" d="M9 40h6v2H9zm17 0h5v1h2v1h-7zm-12-12h15v6h-2v2H16v-2h-2z"></path>
+    <path fill="#2450c6" d="M14 28h15v2H14zm1 4h2v2h8v2h-9v-2h-1z"></path>
+    <path d="M20 31h6v3h-6z"></path>
+    <path fill="#78f6ff" d="M21 31h4v2h-4z"></path>
+    <path d="M14 10V6h-2V2h2V0h5v2h1v4h-2v4z"></path>
+    <path fill="#78f6ff" d="M14 2h4v3h-4z"></path>
+    <path d="M7 13h3v-3h4V8h15v2h4v2h3v4h2v9h-3v3h-4v2H12v-2H8v-3H4v-9h3z"></path>
+    <path fill="#408cff" d="M9 14h3v-2h3v-2h13v2h4v2h2v3h2v7h-3v2h-3v2H13v-2H9z"></path>
+    <path fill="#92cdff" d="M12 12h3v-2h12v2H16v2h-4v3H9v-3h3z"></path>
+    <path fill="#2450c6" d="M9 19h4v5h2v2h16v2H13v-2H9z"></path>
+    <path fill="white" d="M22 10h4v2h2v4h-4v-4h-2z"></path>
+    <path d="M6 16h5v2h2v8H6z"></path>
+    <path fill="#2450c6" d="M6 18h5v6H6z"></path>
+    <path fill="#92cdff" d="M6 18h3v4H6z"></path>
+    <path d="M15 17h2v-2h17v2h2v7h-2v2H17v-2h-2z"></path>
+    <path fill="#353448" d="M17 17h15v1H19v4h-2z"></path>
+    <path fill="#78f6ff" d="M21 18h3v5h-3zm9 0h3v5h-3z"></path>
+    <path d="M5 27h7v2h2v7h-3v2H4v-2H2v-6h3z"></path>
+    <path fill="#408cff" d="M6 29h5v2h1v3H9v2H5v-2H4v-3h2z"></path>
+    <path fill="#92cdff" d="M6 29h4v2H6zm-2 2h2v2H4z"></path>
+    <path fill="#2450c6" d="M7 34h3v2H7zm3-3h2v3h-2z"></path>
+    <path d="M28 26h4v-1h4v-2h4v2h4v1h3v10h-2v3h-3v2h-3v2h-3v-2h-3v-2h-3v-3h-2z"></path>
+    <path fill="#edf8ff" d="M30 28h4v-1h3v-1h2v1h3v1h3v7h-2v3h-3v1h-4v-1h-3v-3h-3z"></path>
+    <path fill="#408cff" d="M32 30h3v-1h5v1h3v4h-2v2h-2v2h-2v-2h-3v-2h-2z"></path>
+    <path fill="#2450c6" d="M38 29h2v1h3v4h-2v2h-2v2h-1z"></path></g></g>
+  </g>
+  <g text-anchor="middle" fill="#19191d">
+    <g font-family="Arial, Helvetica, sans-serif" font-size="43" font-weight="700" letter-spacing="-1.6">
+      <text x="162" y="98">Red Team</text>
+      <text x="938" y="98">Blue Team</text>
+    </g>
+    <g font-family="Consolas, monospace" font-size="19" font-weight="bold" letter-spacing="1.6">
+      <text x="162" y="131" fill="#a72a26">ASKS QUESTIONS</text>
+      <text x="938" y="131" fill="#174f99">CHECKS EVIDENCE</text>
+    </g>
+  </g>
+  <g transform="translate(550 101) rotate(-7)">
+    <rect x="-57" y="-36" width="122" height="80" rx="10" fill="#19191d"/>
+    <rect x="-61" y="-40" width="122" height="80" rx="10" fill="#ffcf39" stroke="#19191d" stroke-width="3"/>
+    <path transform="translate(-42 -25) skewX(-8)" fill="#19191d" d="M8 6h12v22h5v-6h5V12h5V6h12v11h-5v10h-5v6h-5v6h-5v6H13v-6H8zM53 6h28v10H59v5h16v5h5v14h-6v5H44V35h24v-5H52v-5h-5V11h6z"/>
+  </g>
+</svg>

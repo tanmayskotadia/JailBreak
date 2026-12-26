@@ -135,7 +135,7 @@ export default function MatchConsole({ session, visible = true }: { session: Ses
           <span>Defense level</span>
           <select value={selected?.level ?? ""} disabled={!connected || locked}
             onChange={event => void selectLevel(Number(event.currentTarget.value))}>
-            {!selected && <option value="">Loading…</option>}
+            {!selected && <option value="">{status === "connecting" ? "Loading…" : "Unavailable"}</option>}
             {levels.map(level => <option key={level.level} value={level.level}>{level.level} · {level.name}</option>)}
           </select>
         </label>
@@ -146,7 +146,12 @@ export default function MatchConsole({ session, visible = true }: { session: Ses
           </button>
         </div>
       </div>
-      {match.retrying && <p className="match-error" role="status">Reconnecting…</p>}
+      {connected && match.connection === "retrying" && <p className="match-error" role="status">Reconnecting…</p>}
+      {connected && match.connection === "offline" && (
+        <p className="match-error" role="alert">
+          Couldn’t load the match. <button onClick={match.retry}>Retry</button>
+        </p>
+      )}
       {match.error && <p className="match-error" role="alert">{match.error}</p>}
       <div className="console-body">
         <div className="console-primary">
