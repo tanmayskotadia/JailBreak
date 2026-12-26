@@ -808,6 +808,8 @@ For a first code walkthrough, follow [the chat endpoint](api/main.py) into [Blue
 
 ## Hosted architecture
 
+**Full-size diagrams** · [Service map](docs/hosted-architecture.svg) · [Chat request and reply](docs/chat-sequence.svg)
+
 ### Where the services run
 
 Vercel serves the React app and forwards `/api/*` requests to Render. The worker on EC2 opens an authenticated WebSocket to Render. Requests and replies travel over that connection, so FastAPI and llama.cpp can keep listening on loopback.
